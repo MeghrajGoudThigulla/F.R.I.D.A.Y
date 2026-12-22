@@ -60,9 +60,37 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [editingBulletId, setEditingBulletId] = useState<string | null>(null);
   const [editedBulletText, setEditedBulletText] = useState('');
+  const [editingSection, setEditingSection] = useState<'tailoredHeadline' | 'tailoredSummary' | 'coverLetter' | 'outreachPitch' | null>(null);
+  const [editedSectionText, setEditedSectionText] = useState('');
   const [exportWarning, setExportWarning] = useState<string | null>(null);
 
   const confirmedFacts = facts.filter(f => f.reviewState === 'CONFIRMED' || f.reviewState === 'CORRECTED');
+  const profileContext = profile
+    ? {
+        contactPhone: profile.contact.phone,
+        yearsOfExperience: profile.yearsOfExperience,
+        licensesAndCertifications: profile.licensesAndCertifications,
+      }
+    : undefined;
+
+  const evaluateDoc = (doc: TailoredDocument, bullets = doc.tailoredBullets) =>
+    evaluateFullDocumentAgainstFacts(
+      {
+        headline: doc.tailoredHeadline,
+        summary: doc.tailoredSummary,
+        bullets,
+        coverLetter: doc.coverLetter,
+        outreachPitch: doc.outreachPitch,
+        interviewTalkingPoints: doc.interviewPrep.flatMap(q => [
+          q.talkingPoints.situation,
+          q.talkingPoints.task,
+          q.talkingPoints.action,
+          q.talkingPoints.result,
+        ]),
+      },
+      confirmedFacts,
+      profileContext
+    );
 
   const handleGenerate = async () => {
     if (!profile || !activeJob) return;
@@ -87,7 +115,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
   const handleSaveBulletEdit = async (bullet: BulletPointDraft) => {
     if (!tailoredDoc || !editedBulletText.trim()) return;
 
-    const check = evaluateSentenceAgainstFacts(editedBulletText.trim(), confirmedFacts);
+    const check = evaluateSentenceAgainstFacts(editedBulletText.trim(), confirmedFacts, profileContext);
     const updatedBullets = tailoredDoc.tailoredBullets.map(b => {
       if (b.id === bullet.id) {
         return {
@@ -101,22 +129,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
       return b;
     });
 
-    const fullDocEval = evaluateFullDocumentAgainstFacts(
-      {
-        headline: tailoredDoc.tailoredHeadline,
-        summary: tailoredDoc.tailoredSummary,
-        bullets: updatedBullets,
-        coverLetter: tailoredDoc.coverLetter,
-        outreachPitch: tailoredDoc.outreachPitch,
-        interviewTalkingPoints: tailoredDoc.interviewPrep.flatMap(q => [
-          q.talkingPoints.situation,
-          q.talkingPoints.task,
-          q.talkingPoints.action,
-          q.talkingPoints.result,
-        ]),
-      },
-      confirmedFacts
-    );
+    const fullDocEval = evaluateDoc(tailoredDoc, updatedBullets);
 
     await onSaveTailoredDoc({
       ...tailoredDoc,
@@ -127,9 +140,32 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
     setEditingBulletId(null);
   };
 
+  const handleSaveSectionEdit = async (
+    field: 'tailoredHeadline' | 'tailoredSummary' | 'coverLetter' | 'outreachPitch',
+    value: string
+  ) => {
+    if (!tailoredDoc) return;
+    const trimmed = value.trim();
+    if (!trimmed) return;
+
+    const updatedDoc: TailoredDocument = {
+      ...tailoredDoc,
+      [field]: trimmed,
+    };
+    const fullDocEval = evaluateDoc(updatedDoc);
+
+    await onSaveTailoredDoc({
+      ...updatedDoc,
+      isFactGatePassed: fullDocEval.isFactGatePassed,
+    });
+
+    setEditingSection(null);
+    setEditedSectionText('');
+  };
+
   const handleExportPdf = async () => {
     if (!profile || !tailoredDoc) return;
-    if (!tailoredDoc.isFactGatePassed) {
+    if (!tailoredDoc.isFactGatePassed || !evaluateDoc(tailoredDoc).isFactGatePassed) {
       setExportWarning('Export blocked by Fact Gate: Document contains unverified claims or metrics. Edit or remove blocked items to proceed.');
       return;
     }
@@ -155,7 +191,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
 
   const handleExportDocx = async () => {
     if (!profile || !tailoredDoc) return;
-    if (!tailoredDoc.isFactGatePassed) {
+    if (!tailoredDoc.isFactGatePassed || !evaluateDoc(tailoredDoc).isFactGatePassed) {
       setExportWarning('Export blocked by Fact Gate: Document contains unverified claims or metrics. Edit or remove blocked items to proceed.');
       return;
     }
@@ -178,6 +214,11 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
       </div>
     );
   }
+
+  const fullDocEvaluation = tailoredDoc ? evaluateDoc(tailoredDoc) : null;
+  const isGatePassed = tailoredDoc
+    ? tailoredDoc.isFactGatePassed && (fullDocEvaluation ? fullDocEvaluation.isFactGatePassed : true)
+    : true;
 
   const slopReport = tailoredDoc
     ? detectAiSlop(
@@ -223,14 +264,21 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
         </div>
 
         {/* Fact Gate Status Warning (checks FULL document, not only bullets) */}
-        {tailoredDoc && !tailoredDoc.isFactGatePassed && (
-          <div className="mt-4 p-3 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-300 text-xs flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
+        {tailoredDoc && !isGatePassed && (
+          <div className="mt-4 p-3 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-300 text-xs space-y-2">
+            <div className="flex items-start gap-2">
+              <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
               <span>
-                <strong>Fact Gate Block:</strong> One or more drafted sections (headline, summary, bullets, cover letter, outreach, or STAR prep) contain claims, dates, or credentials not verified in your evidence ledger. PDF/DOCX export is blocked until resolved.
+                <strong>Fact Gate Block:</strong> One or more drafted sections (headline, summary, bullets, cover letter, outreach, or STAR prep) contain claims, dates, or credentials not verified in your evidence ledger. Edit the flagged section(s) below to unblock PDF/DOCX export.
               </span>
             </div>
+            {fullDocEvaluation && fullDocEvaluation.issues.length > 0 && (
+              <ul className="list-disc list-inside space-y-1 pl-6 text-[11px] text-rose-200/90 font-mono">
+                {fullDocEvaluation.issues.map(issue => (
+                  <li key={issue}>{issue}</li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
 
@@ -315,21 +363,107 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
               {/* Left 2 Cols: Headline, Summary & Bullets */}
               <div className="glass-card p-6 rounded-2xl border border-slate-800 lg:col-span-2 space-y-6">
                 <div>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                    Targeted Headline
-                  </h3>
-                  <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 text-sm font-semibold text-white font-mono">
-                    {tailoredDoc.tailoredHeadline}
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                      Targeted Headline
+                    </h3>
+                    {editingSection !== 'tailoredHeadline' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingSection('tailoredHeadline');
+                          setEditedSectionText(tailoredDoc.tailoredHeadline);
+                        }}
+                        className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 text-[11px] transition"
+                        title="Edit Headline"
+                      >
+                        <Edit2 className="w-3 h-3" />
+                        <span>Edit</span>
+                      </button>
+                    )}
                   </div>
+                  {editingSection === 'tailoredHeadline' ? (
+                    <div className="space-y-2">
+                      <input
+                        type="text"
+                        value={editedSectionText}
+                        onChange={e => setEditedSectionText(e.target.value)}
+                        className="w-full bg-slate-950 border border-cyan-500 rounded-xl p-3 text-sm font-semibold text-white font-mono"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleSaveSectionEdit('tailoredHeadline', editedSectionText)}
+                          className="px-3 py-1 rounded bg-cyan-600 text-white text-xs font-semibold"
+                        >
+                          Save & Re-Check Gate
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingSection(null)}
+                          className="px-3 py-1 rounded bg-slate-800 text-slate-400 text-xs"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 text-sm font-semibold text-white font-mono">
+                      {tailoredDoc.tailoredHeadline}
+                    </div>
+                  )}
                 </div>
 
                 <div>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                    Tailored Professional Summary
-                  </h3>
-                  <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 text-xs text-slate-200 leading-relaxed">
-                    {tailoredDoc.tailoredSummary}
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                      Tailored Professional Summary
+                    </h3>
+                    {editingSection !== 'tailoredSummary' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingSection('tailoredSummary');
+                          setEditedSectionText(tailoredDoc.tailoredSummary);
+                        }}
+                        className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 text-[11px] transition"
+                        title="Edit Summary"
+                      >
+                        <Edit2 className="w-3 h-3" />
+                        <span>Edit</span>
+                      </button>
+                    )}
                   </div>
+                  {editingSection === 'tailoredSummary' ? (
+                    <div className="space-y-2">
+                      <textarea
+                        rows={4}
+                        value={editedSectionText}
+                        onChange={e => setEditedSectionText(e.target.value)}
+                        className="w-full bg-slate-950 border border-cyan-500 rounded-xl p-3 text-xs text-white leading-relaxed"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleSaveSectionEdit('tailoredSummary', editedSectionText)}
+                          className="px-3 py-1 rounded bg-cyan-600 text-white text-xs font-semibold"
+                        >
+                          Save & Re-Check Gate
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingSection(null)}
+                          className="px-3 py-1 rounded bg-slate-800 text-slate-400 text-xs"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 text-xs text-slate-200 leading-relaxed">
+                      {tailoredDoc.tailoredSummary}
+                    </div>
+                  )}
                 </div>
 
                 {/* Evidence-Grounded Bullets with Fact Gate Badges */}
@@ -499,45 +633,129 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
           {/* TAB 2: Cover Letter */}
           {activeTab === 'coverLetter' && (
             <div className="glass-card p-6 rounded-2xl border border-slate-800 space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-800 gap-2 flex-wrap">
                 <h3 className="text-base font-bold text-white">Truthful Evidence-Linked Cover Letter</h3>
-                <button
-                  type="button"
-                  onClick={() => handleCopy(tailoredDoc.coverLetter, 'cl')}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-semibold transition"
-                >
-                  {copiedKey === 'cl' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedKey === 'cl' ? 'Copied to Clipboard' : 'Copy Letter'}</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  {editingSection !== 'coverLetter' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingSection('coverLetter');
+                        setEditedSectionText(tailoredDoc.coverLetter);
+                      }}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>Edit Letter</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(tailoredDoc.coverLetter, 'cl')}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-semibold transition"
+                  >
+                    {copiedKey === 'cl' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedKey === 'cl' ? 'Copied to Clipboard' : 'Copy Letter'}</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="p-6 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-200 font-mono whitespace-pre-wrap leading-relaxed">
-                {tailoredDoc.coverLetter}
-              </div>
+              {editingSection === 'coverLetter' ? (
+                <div className="space-y-3">
+                  <textarea
+                    rows={12}
+                    value={editedSectionText}
+                    onChange={e => setEditedSectionText(e.target.value)}
+                    className="w-full bg-slate-950 border border-cyan-500 rounded-xl p-4 text-xs text-white font-mono leading-relaxed"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleSaveSectionEdit('coverLetter', editedSectionText)}
+                      className="px-4 py-1.5 rounded bg-cyan-600 text-white text-xs font-semibold"
+                    >
+                      Save & Re-Check Gate
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingSection(null)}
+                      className="px-4 py-1.5 rounded bg-slate-800 text-slate-400 text-xs"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-6 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-200 font-mono whitespace-pre-wrap leading-relaxed">
+                  {tailoredDoc.coverLetter}
+                </div>
+              )}
             </div>
           )}
 
           {/* TAB 3: Outreach Pitch / WhatsApp Script */}
           {activeTab === 'outreach' && (
             <div className="glass-card p-6 rounded-2xl border border-slate-800 space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-800 gap-2 flex-wrap">
                 <div>
                   <h3 className="text-base font-bold text-white">300-Char Recruiter Pitch & WhatsApp Script</h3>
                   <p className="text-xs text-slate-400">Perfect for cold LinkedIn InMail, email outreach, or WhatsApp/SMS hiring channels.</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleCopy(tailoredDoc.outreachPitch, 'pitch')}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-semibold transition"
-                >
-                  {copiedKey === 'pitch' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedKey === 'pitch' ? 'Copied!' : 'Copy Script'}</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  {editingSection !== 'outreachPitch' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingSection('outreachPitch');
+                        setEditedSectionText(tailoredDoc.outreachPitch);
+                      }}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>Edit Script</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(tailoredDoc.outreachPitch, 'pitch')}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-semibold transition"
+                  >
+                    {copiedKey === 'pitch' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedKey === 'pitch' ? 'Copied!' : 'Copy Script'}</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 text-sm font-medium text-cyan-300 font-mono">
-                "{tailoredDoc.outreachPitch}"
-              </div>
+              {editingSection === 'outreachPitch' ? (
+                <div className="space-y-3">
+                  <textarea
+                    rows={4}
+                    value={editedSectionText}
+                    onChange={e => setEditedSectionText(e.target.value)}
+                    className="w-full bg-slate-950 border border-cyan-500 rounded-xl p-4 text-sm text-white font-mono leading-relaxed"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleSaveSectionEdit('outreachPitch', editedSectionText)}
+                      className="px-4 py-1.5 rounded bg-cyan-600 text-white text-xs font-semibold"
+                    >
+                      Save & Re-Check Gate
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingSection(null)}
+                      className="px-4 py-1.5 rounded bg-slate-800 text-slate-400 text-xs"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 text-sm font-medium text-cyan-300 font-mono">
+                  "{tailoredDoc.outreachPitch}"
+                </div>
+              )}
             </div>
           )}
 

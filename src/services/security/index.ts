@@ -175,6 +175,12 @@ export const HIGH_RISK_CREDENTIALS = [
   'ts/sci',
 ] as const;
 
+export interface FactGateProfileContext {
+  contactPhone?: string;
+  yearsOfExperience?: number;
+  licensesAndCertifications?: string[];
+}
+
 export interface FactCheckResult {
   sentence: string;
   status: 'SUPPORTED' | 'REVIEW_NEEDED' | 'BLOCKED';
@@ -200,18 +206,43 @@ function isCredentialSupportedInEvidence(cred: string, combinedEvidenceText: str
 // Evaluates a single sentence against confirmed facts
 export function evaluateSentenceAgainstFacts(
   draftSentence: string,
-  confirmedFacts: EvidenceFact[]
+  confirmedFacts: EvidenceFact[],
+  profileContext?: FactGateProfileContext
 ): FactCheckResult {
   const combinedEvidenceText = confirmedFacts
     .filter(f => f.reviewState === 'CONFIRMED' || f.reviewState === 'CORRECTED')
     .map(f => `${f.statement} ${f.rawExcerpt}`)
     .join(' ');
 
+  const credentialEvidenceText = [
+    combinedEvidenceText,
+    ...(profileContext?.licensesAndCertifications ?? []),
+  ].join(' ');
+
+  // Strip strictly scoped non-metric profile tokens before quantitative extraction:
+  // 1. Exact formatted candidate contact phone (e.g. cover letter sign-offs)
+  // 2. Strictly scoped years-of-experience phrases matching profile.yearsOfExperience
+  //    (never adds the bare integer to evidence, so unrelated counts/percentages remain blocked)
+  let textForMetricScan = draftSentence;
+  const trimmedPhone = profileContext?.contactPhone?.trim();
+  if (trimmedPhone) {
+    textForMetricScan = textForMetricScan.replace(new RegExp(escapeRegex(trimmedPhone), 'g'), ' ');
+  }
+  if (
+    typeof profileContext?.yearsOfExperience === 'number' &&
+    Number.isFinite(profileContext.yearsOfExperience) &&
+    profileContext.yearsOfExperience >= 0
+  ) {
+    const yearsToken = escapeRegex(String(profileContext.yearsOfExperience));
+    const yearsPhraseRegex = new RegExp(`\\b${yearsToken}\\+?\\s+(?:years?|yrs?)\\b`, 'gi');
+    textForMetricScan = textForMetricScan.replace(yearsPhraseRegex, ' ');
+  }
+
   // 1. Extract quantitative claims AND calendar years (no longer blanket-ignoring 1990-2030!)
   // e.g. "45%", "$1.2M", "₹18L", "3x", "500+", "15,000", "2014", "12"
   const metricRegex = /(?:^|[\s(])([$₹€£]?\d+(?:,\d{3})*(?:\.\d+)?[kKmMbBxX%+]?)(?![0-9a-zA-Z])/g;
   const matches: string[] = [];
-  for (const m of draftSentence.matchAll(metricRegex)) {
+  for (const m of textForMetricScan.matchAll(metricRegex)) {
     if (m[1]) matches.push(m[1]);
   }
 
@@ -233,7 +264,7 @@ export function evaluateSentenceAgainstFacts(
   for (const cred of HIGH_RISK_CREDENTIALS) {
     const credRegex = new RegExp(`\\b${escapeRegex(cred)}\\b`, 'i');
     if (credRegex.test(draftSentence)) {
-      if (!isCredentialSupportedInEvidence(cred, combinedEvidenceText)) {
+      if (!isCredentialSupportedInEvidence(cred, credentialEvidenceText)) {
         unsupportedEntities.push(cred.toUpperCase());
       }
     }
@@ -280,7 +311,8 @@ export function evaluateFullDocumentAgainstFacts(
     outreachPitch?: string;
     interviewTalkingPoints?: string[];
   },
-  confirmedFacts: EvidenceFact[]
+  confirmedFacts: EvidenceFact[],
+  profileContext?: FactGateProfileContext
 ): {
   isFactGatePassed: boolean;
   blockedCount: number;
@@ -303,7 +335,7 @@ export function evaluateFullDocumentAgainstFacts(
   const issues: string[] = [];
 
   for (const item of allTexts) {
-    const result = evaluateSentenceAgainstFacts(item.text, confirmedFacts);
+    const result = evaluateSentenceAgainstFacts(item.text, confirmedFacts, profileContext);
     if (result.status === 'BLOCKED') {
       blockedCount++;
       issues.push(`[${item.source}] ${result.justification}`);

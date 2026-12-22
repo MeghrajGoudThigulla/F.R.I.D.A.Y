@@ -54,6 +54,12 @@ function generateDeterministicTier1(
 
   const tailoredSummary = `${profile.summary} Bringing ${profile.yearsOfExperience}+ years of verifiable experience. Targeting the ${jobTitle} position at ${company}. ${candidateCreds} Focused on operational excellence and evidence-backed execution.`;
 
+  const profileContext = {
+    contactPhone: profile.contact.phone,
+    yearsOfExperience: profile.yearsOfExperience,
+    licensesAndCertifications: profile.licensesAndCertifications,
+  };
+
   // 3. Evidence-Grounded Bullet Points derived strictly from confirmed facts
   const achievementFacts = confirmedFacts.filter(f => f.kind === 'achievement' || f.kind === 'employment');
   const bulletsSource = achievementFacts.length > 0 ? achievementFacts : confirmedFacts;
@@ -61,7 +67,7 @@ function generateDeterministicTier1(
   const tailoredBullets: BulletPointDraft[] = bulletsSource.slice(0, 5).map((fact, index) => {
     // Reformulate fact without altering metrics or asserting new claims
     const draftText = `Delivered verified impact: ${fact.statement} (Aligned with ${jobTitle} objectives at ${company}).`;
-    const check = evaluateSentenceAgainstFacts(draftText, confirmedFacts);
+    const check = evaluateSentenceAgainstFacts(draftText, confirmedFacts, profileContext);
 
     return {
       id: `bullet-${index}-${Date.now()}`,
@@ -75,7 +81,7 @@ function generateDeterministicTier1(
 
   if (tailoredBullets.length === 0) {
     const fallbackText = `${profile.headline} with ${profile.yearsOfExperience} years of experience.`;
-    const check = evaluateSentenceAgainstFacts(fallbackText, confirmedFacts);
+    const check = evaluateSentenceAgainstFacts(fallbackText, confirmedFacts, profileContext);
     tailoredBullets.push({
       id: `bullet-fallback-${Date.now()}`,
       draft: fallbackText,
@@ -151,7 +157,7 @@ ${profile.contact.email} ${profile.contact.phone ? `| ${profile.contact.phone}` 
       q.talkingPoints.action,
       q.talkingPoints.result
     ])
-  }, confirmedFacts);
+  }, confirmedFacts, profileContext);
 
   return {
     id: `tailored-${job.id}-${Date.now()}`,
@@ -259,9 +265,15 @@ Respond strictly in valid JSON matching this structure:
 
   const parsed = JSON.parse(rawText);
 
+  const profileContext = {
+    contactPhone: profile.contact.phone,
+    yearsOfExperience: profile.yearsOfExperience,
+    licensesAndCertifications: profile.licensesAndCertifications,
+  };
+
   // Validate bullets with Deterministic Fact Gate
   const validatedBullets: BulletPointDraft[] = (parsed.tailoredBullets || []).map((b: any, idx: number) => {
-    const check = evaluateSentenceAgainstFacts(b.draft, confirmedFacts);
+    const check = evaluateSentenceAgainstFacts(b.draft, confirmedFacts, profileContext);
     return {
       id: `bullet-gemini-${idx}-${Date.now()}`,
       draft: b.draft,
@@ -305,7 +317,7 @@ Respond strictly in valid JSON matching this structure:
       q.talkingPoints.action,
       q.talkingPoints.result
     ])
-  }, confirmedFacts);
+  }, confirmedFacts, profileContext);
 
   return {
     id: `tailored-gemini-${job.id}-${Date.now()}`,
