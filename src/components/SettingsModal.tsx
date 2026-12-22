@@ -21,12 +21,7 @@ import {
   clearAllLocalVault,
   validatePassphraseStrength
 } from '../db';
-import {
-  verifyLicenseKey,
-  OFFICIAL_DEMO_PRO_LICENSE,
-  PAYMENT_LINKS,
-  triggerProCheckout
-} from '../services/monetization';
+import { triggerProCheckout, verifyLicenseKey } from '../services/monetization';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -52,6 +47,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   // Backup state
   const [passphrase, setPassphrase] = useState('');
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
+  const [wipeSettingsToo, setWipeSettingsToo] = useState(true);
 
   if (!isOpen) return null;
 
@@ -126,8 +122,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleWipeData = async () => {
-    if (confirm('CRITICAL: This will permanently delete all candidate profiles, evidence facts, jobs, and applications stored on this device. Are you sure?')) {
-      await clearAllLocalVault();
+    const scopeLabel = wipeSettingsToo
+      ? 'all candidate profiles, facts, jobs, applications, API keys, and license tokens'
+      : 'all candidate profiles, facts, jobs, and applications (keeping AI settings & license)';
+    if (confirm(`CRITICAL: This will permanently delete ${scopeLabel} stored on this device. Are you sure?`)) {
+      await clearAllLocalVault({ includeSettings: wipeSettingsToo });
       await onRefreshData();
       onClose();
     }
@@ -290,19 +289,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="flex gap-2">
             <input
               type="text"
-              placeholder="Paste cryptographically signed license token..."
+              placeholder="Paste Ed25519-signed license token..."
               value={licenseInput}
               onChange={e => setLicenseInput(e.target.value)}
               className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white font-mono"
             />
-            <button
-              type="button"
-              onClick={() => setLicenseInput(OFFICIAL_DEMO_PRO_LICENSE)}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-cyan-400 hover:text-cyan-300 text-[11px] font-mono border border-slate-700"
-              title="Insert Signed Test Token"
-            >
-              Test Token
-            </button>
+            {import.meta.env.DEV && (
+              <span className="self-center text-[10px] font-mono text-amber-400">
+                DEV: scripts/sign-license.mjs
+              </span>
+            )}
             <button
               type="button"
               onClick={handleActivateLicense}
@@ -312,7 +308,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => triggerProCheckout('polar')}
+              onClick={() => {
+                if (!triggerProCheckout('polar')) {
+                  setLicenseMsg({
+                    text: 'Checkout URL is not configured in this build (VITE_POLAR_PRO_URL).',
+                    isError: true,
+                  });
+                }
+              }}
               className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-800 text-xs font-semibold flex items-center gap-1"
             >
               <span>Buy ($14.99)</span>
@@ -335,7 +338,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </h3>
 
           <p className="text-xs text-slate-400">
-            Export a military-grade encrypted backup of your entire career vault to your local disk.
+            Export an encrypted backup (PBKDF2 600,000 iterations + AES-GCM-256) of your career vault to local disk.
           </p>
 
           <input
@@ -374,16 +377,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* SECTION 4: Data Erasure */}
-        <div className="pt-4 border-t border-slate-800 flex items-center justify-between">
-          <div>
+        <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1.5">
             <span className="text-xs font-bold text-rose-400 block">Wipe Local Device Vault</span>
-            <span className="text-[11px] text-slate-500">Irreversibly delete all local records from this browser.</span>
+            <span className="text-[11px] text-slate-500 block">Irreversibly delete local records from this browser.</span>
+            <label className="flex items-center gap-2 text-[11px] text-slate-400 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={wipeSettingsToo}
+                onChange={e => setWipeSettingsToo(e.target.checked)}
+                className="accent-rose-500"
+              />
+              <span>Also delete saved API keys & license token</span>
+            </label>
           </div>
 
           <button
             type="button"
             onClick={handleWipeData}
-            className="px-3 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900 text-rose-300 border border-rose-800 text-xs font-semibold transition"
+            className="px-3 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900 text-rose-300 border border-rose-800 text-xs font-semibold transition shrink-0"
           >
             Clear All Data
           </button>

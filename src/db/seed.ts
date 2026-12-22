@@ -90,6 +90,30 @@ export async function seedDemoDataIfEmpty(): Promise<void> {
       confirmedAt: new Date().toISOString(),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
+    },
+    {
+      id: 'fact-6',
+      profileId: demoProfileId,
+      kind: 'credential',
+      statement: 'Holds active Kubernetes CKA (Certified Kubernetes Administrator) credential.',
+      rawExcerpt: 'Certifications: Certified Kubernetes Administrator (CKA) - CNCF',
+      reviewState: 'CONFIRMED',
+      sourceLocator: 'Resume Page 2, Certifications Section',
+      confirmedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    },
+    {
+      id: 'fact-7',
+      profileId: demoProfileId,
+      kind: 'employment',
+      statement: '6+ years of full-stack software engineering experience designing distributed microservices and cloud platforms.',
+      rawExcerpt: 'Summary: 6+ years of production full-stack engineering experience across AWS, Kubernetes, TypeScript, and Node.js.',
+      reviewState: 'CONFIRMED',
+      sourceLocator: 'Resume Page 1, Summary Section',
+      confirmedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
     }
   ];
 
