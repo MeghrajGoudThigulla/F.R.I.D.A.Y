@@ -187,6 +187,7 @@ export const EarnFirstHubView: React.FC<EarnFirstHubViewProps> = ({
             </div>
 
             <button
+              type="button"
               onClick={() => setIsCreatingOrder(!isCreatingOrder)}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition shadow-md shadow-emerald-600/20"
             >
@@ -273,12 +274,14 @@ export const EarnFirstHubView: React.FC<EarnFirstHubViewProps> = ({
 
               <div className="flex justify-end gap-2 pt-1">
                 <button
+                  type="button"
                   onClick={() => setIsCreatingOrder(false)}
                   className="px-3 py-1 rounded-lg text-xs text-slate-400 hover:text-white"
                 >
                   Cancel
                 </button>
                 <button
+                  type="button"
                   onClick={handleCreateOrder}
                   disabled={!clientName.trim() || !clientEmail.trim()}
                   className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-40"
@@ -335,6 +338,7 @@ export const EarnFirstHubView: React.FC<EarnFirstHubViewProps> = ({
                   <div className="flex items-center gap-2 shrink-0">
                     {order.status !== 'delivered' ? (
                       <button
+                        type="button"
                         onClick={() => handleUpdateStatus(order, 'delivered')}
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-600/40 text-xs font-semibold transition"
                       >
@@ -349,6 +353,7 @@ export const EarnFirstHubView: React.FC<EarnFirstHubViewProps> = ({
                     )}
 
                     <button
+                      type="button"
                       onClick={() => onDeleteOrder(order.id)}
                       className="p-1.5 rounded text-slate-500 hover:text-rose-400 transition"
                       title="Delete Order"

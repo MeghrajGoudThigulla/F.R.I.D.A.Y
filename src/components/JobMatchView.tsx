@@ -113,6 +113,7 @@ export const JobMatchView: React.FC<JobMatchViewProps> = ({
           </div>
 
           <button
+            type="button"
             onClick={() => setIsAddingNew(!isAddingNew)}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition shadow-lg shadow-cyan-600/20 shrink-0 self-start sm:self-auto"
           >
@@ -135,8 +136,9 @@ export const JobMatchView: React.FC<JobMatchViewProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">Target Job Title *</label>
+              <label htmlFor="job-title-input" className="block text-xs font-semibold text-slate-300 mb-1">Target Job Title *</label>
               <input
+                id="job-title-input"
                 type="text"
                 placeholder="e.g. Senior Registered Nurse or Cloud DevOps Engineer"
                 value={inputTitle}
@@ -146,8 +148,9 @@ export const JobMatchView: React.FC<JobMatchViewProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">Hiring Organization / Company *</label>
+              <label htmlFor="job-company-input" className="block text-xs font-semibold text-slate-300 mb-1">Hiring Organization / Company *</label>
               <input
+                id="job-company-input"
                 type="text"
                 placeholder="e.g. St. Jude Healthcare or Stripe"
                 value={inputCompany}
@@ -157,8 +160,9 @@ export const JobMatchView: React.FC<JobMatchViewProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">Source Connector</label>
+              <label htmlFor="job-source-select" className="block text-xs font-semibold text-slate-300 mb-1">Source Connector</label>
               <select
+                id="job-source-select"
                 value={inputSource}
                 onChange={e => setInputSource(e.target.value as any)}
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500 font-mono"
@@ -174,8 +178,9 @@ export const JobMatchView: React.FC<JobMatchViewProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">Work Model</label>
+              <label htmlFor="job-workmodel-select" className="block text-xs font-semibold text-slate-300 mb-1">Work Model</label>
               <select
+                id="job-workmodel-select"
                 value={inputWorkModel}
                 onChange={e => setInputWorkModel(e.target.value as any)}
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
@@ -187,8 +192,9 @@ export const JobMatchView: React.FC<JobMatchViewProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">Location</label>
+              <label htmlFor="job-location-input" className="block text-xs font-semibold text-slate-300 mb-1">Location</label>
               <input
+                id="job-location-input"
                 type="text"
                 placeholder="e.g. New York, NY or Anywhere (US)"
                 value={inputLocation}
@@ -198,8 +204,9 @@ export const JobMatchView: React.FC<JobMatchViewProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">Posting URL (Optional)</label>
+              <label htmlFor="job-url-input" className="block text-xs font-semibold text-slate-300 mb-1">Posting URL (Optional)</label>
               <input
+                id="job-url-input"
                 type="url"
                 placeholder="https://..."
                 value={inputUrl}
@@ -210,10 +217,11 @@ export const JobMatchView: React.FC<JobMatchViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">
+            <label htmlFor="job-jd-textarea" className="block text-xs font-semibold text-slate-300 mb-1">
               Raw Job Description Text *
             </label>
             <textarea
+              id="job-jd-textarea"
               rows={7}
               placeholder="Paste complete job description text here..."
               value={inputRawJd}
@@ -224,12 +232,14 @@ export const JobMatchView: React.FC<JobMatchViewProps> = ({
 
           <div className="flex justify-end gap-3 pt-2">
             <button
+              type="button"
               onClick={() => setIsAddingNew(false)}
               className="px-4 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white"
             >
               Cancel
             </button>
             <button
+              type="button"
               onClick={handleCreateAndEvaluateJob}
               disabled={!inputTitle.trim() || !inputCompany.trim() || !inputRawJd.trim()}
               className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white text-xs font-semibold disabled:opacity-40 transition shadow-lg shadow-cyan-600/20"
@@ -245,6 +255,7 @@ export const JobMatchView: React.FC<JobMatchViewProps> = ({
         <div className="flex items-center gap-2 overflow-x-auto pb-2">
           {jobs.map(j => (
             <button
+              type="button"
               key={j.id}
               onClick={() => setActiveJob(j)}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition border ${
@@ -326,6 +337,7 @@ export const JobMatchView: React.FC<JobMatchViewProps> = ({
 
             {/* CTA to Tailor */}
             <button
+              type="button"
               onClick={() => onProceedToTailoring(activeJob)}
               className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-gradient-to-r from-cyan-600 via-teal-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white text-xs font-bold transition shadow-lg shadow-cyan-600/25"
             >

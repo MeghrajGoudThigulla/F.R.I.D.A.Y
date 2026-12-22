@@ -98,6 +98,7 @@ export const VoiceIntakeModal: React.FC<VoiceIntakeModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
       <div className="w-full max-w-xl glass-panel-glow rounded-2xl bg-slate-900 border border-slate-700 p-6 shadow-2xl relative">
         <button
+          type="button"
           onClick={onClose}
           className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
         >
@@ -113,9 +114,9 @@ export const VoiceIntakeModal: React.FC<VoiceIntakeModalProps> = ({
             <h3 className="text-lg font-bold text-white">{currentQ.title}</h3>
           </div>
           <div className="flex gap-1.5">
-            {QUESTIONS.map((_, i) => (
+            {QUESTIONS.map((q, i) => (
               <span
-                key={i}
+                key={q.id}
                 className={`w-2.5 h-2.5 rounded-full ${
                   i === currentStep
                     ? 'bg-cyan-400 ring-2 ring-cyan-400/40'
@@ -151,6 +152,7 @@ export const VoiceIntakeModal: React.FC<VoiceIntakeModalProps> = ({
 
           <div className="flex items-center justify-between pt-2">
             <button
+              type="button"
               onClick={handleSpeechToggle}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition shadow-md ${
                 isRecording
@@ -163,6 +165,7 @@ export const VoiceIntakeModal: React.FC<VoiceIntakeModalProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={handleNext}
               disabled={!answers[currentQ.id]?.trim()}
               className="flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition shadow-lg shadow-cyan-600/20"

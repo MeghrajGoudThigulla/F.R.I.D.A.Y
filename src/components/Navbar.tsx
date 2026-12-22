@@ -60,6 +60,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Navigation Tabs */}
         <nav className="hidden md:flex items-center gap-1.5 bg-slate-900/60 p-1 rounded-xl border border-slate-800/70">
           <button
+            type="button"
             onClick={() => setActiveTab('profile')}
             className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
               activeTab === 'profile'
@@ -72,6 +73,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab('match')}
             className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
               activeTab === 'match'
@@ -84,6 +86,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab('tailor')}
             className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
               activeTab === 'tailor'
@@ -96,6 +99,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab('crm')}
             className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
               activeTab === 'crm'
@@ -108,6 +112,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab('earnFirst')}
             className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
               activeTab === 'earnFirst'
@@ -141,6 +146,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           ) : (
             <button
+              type="button"
               onClick={onOpenProModal}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white text-xs font-semibold transition-all shadow-md shadow-cyan-600/20 hover:shadow-cyan-500/30"
             >
@@ -151,6 +157,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Settings Button */}
           <button
+            type="button"
             onClick={onOpenSettings}
             className="p-2 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 transition-colors"
             title="Settings & Privacy Vault"
@@ -163,30 +170,35 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* Mobile Tab Bar */}
       <div className="flex md:hidden items-center justify-between px-3 py-2 border-t border-slate-800 bg-slate-950 text-xs overflow-x-auto gap-2">
         <button
+          type="button"
           onClick={() => setActiveTab('profile')}
           className={`px-2.5 py-1 rounded ${activeTab === 'profile' ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400'}`}
         >
           Profile
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('match')}
           className={`px-2.5 py-1 rounded ${activeTab === 'match' ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400'}`}
         >
           Matcher
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('tailor')}
           className={`px-2.5 py-1 rounded ${activeTab === 'tailor' ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400'}`}
         >
           Tailor
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('crm')}
           className={`px-2.5 py-1 rounded ${activeTab === 'crm' ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400'}`}
         >
           CRM
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('earnFirst')}
           className={`px-2.5 py-1 rounded ${activeTab === 'earnFirst' ? 'bg-emerald-500/20 text-emerald-300 font-bold' : 'text-emerald-400'}`}
         >
