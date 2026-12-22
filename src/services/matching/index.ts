@@ -3,16 +3,48 @@
 import type {
   CandidateProfile,
   EvidenceFact,
+  GateResult,
+  HardGate,
   JobPosting,
   MatchEvaluation,
-  HardGate,
-  GateResult,
-  GateType
 } from '../../types';
-import { HARD_GATE_RULES, DOMAIN_SKILL_VOCABULARIES, normalizeSkill } from '../taxonomy';
+import {
+  DOMAIN_SKILL_VOCABULARIES,
+  HARD_GATE_RULES,
+  SKILL_NORMALIZATION_MAP,
+  normalizeSkill,
+} from '../taxonomy';
 
 function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Symbol-safe token boundary so "c++", "ci/cd", and "node.js" match accurately
+// while "git" never matches "digital" and "sql" never matches "prerequisite".
+function matchesSkillTerm(term: string, text: string): boolean {
+  const escaped = escapeRegex(term.trim());
+  if (!escaped) return false;
+  const regex = new RegExp(`(?:^|[^a-zA-Z0-9_+#/])${escaped}(?=$|[^a-zA-Z0-9_+#/])`, 'i');
+  return regex.test(text);
+}
+
+function getSkillTerms(canonicalSkill: string): string[] {
+  const key = canonicalSkill.trim().toLowerCase();
+  const aliases = SKILL_NORMALIZATION_MAP[key] || [];
+  return [canonicalSkill, ...aliases];
+}
+
+type CountryCode = 'US' | 'IN' | 'UK' | 'CA' | 'EU' | 'AU' | 'UNKNOWN';
+
+function detectCountry(text: string): CountryCode {
+  const t = text.toLowerCase();
+  if (/\b(united\s+states|u\.?s\.?a?\.?|american|green\s+card|h-?1b|opt|cpt|ead)\b/.test(t)) return 'US';
+  if (/\b(india|indian|bharat|bengaluru|hyderabad|mumbai|delhi|pune|chennai)\b/.test(t)) return 'IN';
+  if (/\b(united\s+kingdom|u\.?k\.?|british|england|london)\b/.test(t)) return 'UK';
+  if (/\b(canada|canadian|toronto|vancouver|ontario)\b/.test(t)) return 'CA';
+  if (/\b(european\s+union|e\.?u\.?|germany|france|netherlands|ireland|spain|eu\s+citizen)\b/.test(t)) return 'EU';
+  if (/\b(australia|australian|sydney|melbourne)\b/.test(t)) return 'AU';
+  return 'UNKNOWN';
 }
 
 export function evaluateMatch(
@@ -24,11 +56,15 @@ export function evaluateMatch(
     f => f.reviewState === 'CONFIRMED' || f.reviewState === 'CORRECTED'
   );
 
-  const candidateEvidenceStatements = confirmedFacts.map(f => f.statement);
-  const candidateCerts = (profile.licensesAndCertifications || []).map(c => c.trim().toLowerCase());
+  // Restrict license matching strictly to explicit profile certifications + confirmed credential facts
+  const candidateCredentialTexts = [
+    ...(profile.licensesAndCertifications || []),
+    ...confirmedFacts.filter(f => f.kind === 'credential').map(f => `${f.statement} ${f.rawExcerpt}`),
+  ];
 
-  // 1. Evaluate Hard Mandatory Gates (PRD v3.0 FR-041: Pass / Fail / Unknown / Not Applicable)
+  // 1. Evaluate Hard Mandatory Gates (Pass / Fail / Unknown / Not Applicable)
   const hardGates: HardGate[] = [];
+  let parsedRequiredYears: number | null = null;
 
   for (const rule of HARD_GATE_RULES) {
     for (const pattern of rule.regexPatterns) {
@@ -41,14 +77,29 @@ export function evaluateMatch(
 
         if (rule.gateType === 'WORK_AUTH') {
           const auth = (profile.workAuthorization || '').trim().toLowerCase();
-          
-          // Check for negative indications first
-          const isExplicitlyUnauthorized = /\b(non-?citizen|not\s+authorized|requires?\s+sponsorship|sponsorship\s+needed|needs\s+sponsorship|no\s+work\s+auth)\b/i.test(auth);
-          const isExplicitlyAuthorized = /\b(u\.?s\.?\s+citizen(?:ship)?|permanent\s+resident|green\s+card|authorized\s+to\s+work|right\s+to\s+work)\b/i.test(auth);
+
+          const isExplicitlyUnauthorized =
+            /\b(non-?citizen|not\s+authorized|requires?\s+sponsorship|sponsorship\s+needed|needs\s+sponsorship|no\s+work\s+auth)\b/i.test(
+              auth
+            );
+          const isExplicitlyAuthorized =
+            /\b(u\.?s\.?\s+citizen(?:ship)?|permanent\s+resident|green\s+card|authorized\s+to\s+work|right\s+to\s+work|citizen)\b/i.test(
+              auth
+            );
+
+          const snippetCountry = detectCountry(reqSnippet);
+          const jobCountry = snippetCountry !== 'UNKNOWN' ? snippetCountry : detectCountry(job.sanitizedDescription);
+          const candidateCountry = detectCountry(profile.workAuthorization || '');
 
           if (isExplicitlyUnauthorized) {
             status = 'FAIL';
             reason = `Job requires valid work authorization. Candidate profile states "${profile.workAuthorization}".`;
+          } else if (jobCountry !== 'UNKNOWN' && candidateCountry !== 'UNKNOWN' && jobCountry !== candidateCountry) {
+            status = 'FAIL';
+            reason = `Country mismatch: Job requires ${jobCountry} work authorization, while candidate profile indicates ${candidateCountry} ("${profile.workAuthorization}").`;
+          } else if (jobCountry !== 'UNKNOWN' && candidateCountry === 'UNKNOWN') {
+            status = 'UNKNOWN';
+            reason = `Job requires ${jobCountry} work authorization ("${reqSnippet}"), but candidate authorization country is unspecified ("${profile.workAuthorization || 'unspecified'}").`;
           } else if (isExplicitlyAuthorized) {
             status = 'PASS';
             reason = `Candidate profile confirms: "${profile.workAuthorization}". Meets authorization criteria.`;
@@ -61,42 +112,62 @@ export function evaluateMatch(
           const candidateClearance = (profile.securityClearance || '').trim().toLowerCase();
           const reqLower = reqSnippet.toLowerCase();
 
+          const isOnlyEligible = /\b(eligible|able\s+to\s+obtain|clearable|willing\s+to\s+obtain)\b/i.test(
+            candidateClearance
+          );
+          const isNone = /\b(none|no\s+clearance|unspecified|n\/a)\b/i.test(candidateClearance);
+
           const requiresTopSecret = /\b(top\s+secret|ts\/sci)\b/i.test(reqLower);
           const requiresSecret = /\b(secret)\b/i.test(reqLower);
+          const requiresPublicTrust = /\b(public\s+trust)\b/i.test(reqLower);
 
-          const hasTopSecret = /\b(top\s+secret|ts\/sci)\b/i.test(candidateClearance);
-          const hasSecret = /\b(secret|top\s+secret|ts\/sci)\b/i.test(candidateClearance);
+          const hasActiveTopSecret = !isOnlyEligible && /\b(top\s+secret|ts\/sci)\b/i.test(candidateClearance);
+          const hasActiveSecret =
+            !isOnlyEligible && /\b(secret|top\s+secret|ts\/sci)\b/i.test(candidateClearance);
+          const hasActivePublicTrust =
+            !isOnlyEligible && /\b(public\s+trust|secret|top\s+secret|ts\/sci)\b/i.test(candidateClearance);
 
           if (requiresTopSecret) {
-            if (hasTopSecret) {
+            if (hasActiveTopSecret) {
               status = 'PASS';
               reason = `Candidate holds verified Top Secret clearance: ${profile.securityClearance}.`;
               matchedEvidence = profile.securityClearance || '';
-            } else if (/\b(none|no\s+clearance)\b/i.test(candidateClearance)) {
+            } else if (isNone) {
               status = 'FAIL';
               reason = `Job requires Top Secret clearance. Candidate states "${profile.securityClearance}".`;
             } else {
               status = 'UNKNOWN';
-              reason = `Job requires Top Secret clearance. Candidate clearance is unconfirmed or insufficient.`;
+              reason = `Job requires active Top Secret clearance. Candidate status ("${profile.securityClearance || 'unspecified'}") is not an active held clearance.`;
             }
           } else if (requiresSecret) {
-            if (hasSecret) {
+            if (hasActiveSecret) {
               status = 'PASS';
               reason = `Candidate holds verified Secret clearance: ${profile.securityClearance}.`;
               matchedEvidence = profile.securityClearance || '';
-            } else if (/\b(none|no\s+clearance)\b/i.test(candidateClearance)) {
+            } else if (isNone) {
               status = 'FAIL';
               reason = `Job requires Secret clearance. Candidate states "${profile.securityClearance}".`;
             } else {
               status = 'UNKNOWN';
-              reason = `Job requires Secret clearance. Candidate clearance is unverified.`;
+              reason = `Job requires active Secret clearance. Candidate status ("${profile.securityClearance || 'unspecified'}") is eligible/unverified, not currently active.`;
+            }
+          } else if (requiresPublicTrust) {
+            if (hasActivePublicTrust) {
+              status = 'PASS';
+              reason = `Candidate holds Public Trust or higher clearance: ${profile.securityClearance}.`;
+              matchedEvidence = profile.securityClearance || '';
+            } else if (isNone) {
+              status = 'FAIL';
+              reason = `Job requires Public Trust clearance. Candidate states "${profile.securityClearance}".`;
+            } else {
+              status = 'UNKNOWN';
+              reason = `Job requires Public Trust clearance. Manual verification required.`;
             }
           } else {
             status = 'UNKNOWN';
             reason = `Job mentions: "${reqSnippet}". Specific clearance level requires manual verification.`;
           }
         } else if (rule.gateType === 'LICENSE') {
-          // Identify the exact credential required by matching known tokens with word boundaries
           const licenseTokens = [
             { token: 'rn', label: 'RN License', regex: /\b(rn|registered\s+nurse|enlc)\b/i },
             { token: 'cdl-a', label: 'CDL Class A', regex: /\b(cdl\s+class\s+a|class\s+a\s+cdl)\b/i },
@@ -105,7 +176,11 @@ export function evaluateMatch(
             { token: 'pe', label: 'PE License', regex: /\b(pe|professional\s+engineer)\b/i },
             { token: 'epa-608', label: 'EPA 608 Universal', regex: /\b(epa\s+universal|epa\s+608)\b/i },
             { token: 'bls', label: 'BLS Certification', regex: /\b(bls|basic\s+life\s+support)\b/i },
-            { token: 'acls', label: 'ACLS Certification', regex: /\b(acls|advanced\s+cardiovascular\s+life\s+support)\b/i }
+            {
+              token: 'acls',
+              label: 'ACLS Certification',
+              regex: /\b(acls|advanced\s+cardiovascular\s+life\s+support)\b/i,
+            },
           ];
 
           let identifiedRequiredCert: { token: string; label: string; regex: RegExp } | null = null;
@@ -117,26 +192,25 @@ export function evaluateMatch(
           }
 
           if (identifiedRequiredCert) {
-            // Check if candidate profile has this EXACT certificate using word boundaries
-            const hasExactCert = candidateCerts.some(c => identifiedRequiredCert!.regex.test(c)) ||
-              candidateEvidenceStatements.some(s => identifiedRequiredCert!.regex.test(s));
-
+            const hasExactCert = candidateCredentialTexts.some(text => identifiedRequiredCert!.regex.test(text));
             if (hasExactCert) {
               status = 'PASS';
               reason = `Candidate possesses confirmed ${identifiedRequiredCert.label}.`;
               matchedEvidence = identifiedRequiredCert.label;
             } else {
               status = 'UNKNOWN';
-              reason = `Job requires ${identifiedRequiredCert.label}. No confirmed matching credential found in profile.`;
+              reason = `Job requires ${identifiedRequiredCert.label}. No confirmed matching credential record found in profile or credential ledger.`;
             }
           } else {
-            // Unspecified or general license requirement
             status = 'UNKNOWN';
             reason = `Job specifies license requirement: "${reqSnippet}". Manual review required.`;
           }
         } else if (rule.gateType === 'EXPERIENCE') {
           const minYearsMatch = reqSnippet.match(/\b(\d+)\+?\s*years?\b/i);
-          const reqYears = minYearsMatch ? parseInt(minYearsMatch[1], 10) : 0;
+          const reqYears = minYearsMatch ? Number.parseInt(minYearsMatch[1], 10) : 0;
+          if (reqYears > 0) {
+            parsedRequiredYears = reqYears;
+          }
           if (profile.yearsOfExperience >= reqYears && reqYears > 0) {
             status = 'PASS';
             reason = `Candidate has ${profile.yearsOfExperience} years of experience (meets/exceeds requirement of ${reqYears} years).`;
@@ -154,45 +228,51 @@ export function evaluateMatch(
         }
 
         hardGates.push({
-          id: `gate-${rule.gateType}-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+          id: `gate-${rule.gateType}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           gateType: rule.gateType,
           requirementText: reqSnippet,
           status,
           reason,
-          matchedEvidence
+          matchedEvidence,
         });
-        break; // Match first per rule category
+        break;
       }
     }
   }
 
-  // Determine overall eligibility: Fail takes precedence, then Unknown -> REVIEW, then PASS
+  // Fallback experience year detection (e.g., "5+ years of software engineering") for subscore denominator
+  if (parsedRequiredYears === null) {
+    const fallbackExp = job.sanitizedDescription.match(/\b(\d+)\+?\s*years?(?:\s+of)?\b/i);
+    if (fallbackExp) {
+      const parsed = Number.parseInt(fallbackExp[1], 10);
+      if (parsed > 0 && parsed <= 30) parsedRequiredYears = parsed;
+    }
+  }
+
   const hasFail = hardGates.some(g => g.status === 'FAIL');
   const hasUnknown = hardGates.some(g => g.status === 'UNKNOWN');
   const eligibility = hasFail ? 'FAIL' : hasUnknown ? 'REVIEW' : 'PASS';
 
-  // 2. Skill Extraction with Strict Word Boundary Matching
-  // Uses expanded domain skill vocabularies (fixing "git" matching "digital" and "sql" matching "prerequisite")
+  // 2. Skill Extraction with Symbol-Safe Boundaries + SKILL_NORMALIZATION_MAP Alias Matching
   const clusterVocab = DOMAIN_SKILL_VOCABULARIES[profile.targetCluster] || DOMAIN_SKILL_VOCABULARIES.software_data;
-  const candidateSkillsNormalized = [
+  const candidateCorpus = [
     ...profile.licensesAndCertifications,
-    ...confirmedFacts.filter(f => f.kind === 'skill').map(f => f.statement)
-  ].map(s => normalizeSkill(s).toLowerCase());
+    ...confirmedFacts
+      .filter(f => f.kind === 'skill' || f.kind === 'credential' || f.kind === 'achievement')
+      .map(f => `${f.statement} ${f.rawExcerpt}`),
+  ]
+    .map(s => normalizeSkill(s))
+    .join(' \n ');
 
   const matchedSkills: string[] = [];
   const missingSkills: string[] = [];
 
   for (const skill of clusterVocab) {
-    const escapedSkill = escapeRegex(skill);
-    // Strict word boundary regex: \bgit\b will never match digital
-    const boundaryRegex = new RegExp(`\\b${escapedSkill}\\b`, 'i');
+    const terms = getSkillTerms(skill);
+    const isRequestedInJd = terms.some(term => matchesSkillTerm(term, job.sanitizedDescription));
 
-    if (boundaryRegex.test(job.sanitizedDescription)) {
-      const isCandidatePossessed = candidateSkillsNormalized.some(cs => {
-        const csEscaped = escapeRegex(cs);
-        return new RegExp(`\\b${csEscaped}\\b`, 'i').test(skill) || boundaryRegex.test(cs);
-      });
-
+    if (isRequestedInJd) {
+      const isCandidatePossessed = terms.some(term => matchesSkillTerm(term, candidateCorpus));
       if (isCandidatePossessed) {
         matchedSkills.push(skill);
       } else {
@@ -203,50 +283,39 @@ export function evaluateMatch(
 
   // 3. Subscores Calculation (PRD v3.0 4-Pillar Model)
   const totalSkillsFound = matchedSkills.length + missingSkills.length;
-  // If zero skills found in JD, coverage is 0 (NOT inflated default 75!)
-  const skillCoverage = totalSkillsFound > 0
-    ? Math.round((matchedSkills.length / totalSkillsFound) * 100)
-    : 0;
+  const skillCoverage = totalSkillsFound > 0 ? Math.round((matchedSkills.length / totalSkillsFound) * 100) : 0;
 
-  // Experience Alignment (0 - 100)
-  const experienceAlignment = Math.min(100, Math.round((profile.yearsOfExperience / 5) * 100));
+  const expDenominator = parsedRequiredYears && parsedRequiredYears > 0 ? parsedRequiredYears : 5;
+  const experienceAlignment = Math.min(100, Math.round((profile.yearsOfExperience / expDenominator) * 100));
 
-  // Preference Alignment (0 - 100)
   let preferenceAlignment = 80;
   if (job.workModel === 'remote') preferenceAlignment = 95;
   if (job.workModel === 'onsite' && profile.shiftPreferences?.toLowerCase().includes('remote only')) {
     preferenceAlignment = 20;
   }
 
-  // Evidence Strength (0 - 100)
   const confirmedCount = confirmedFacts.length;
   const evidenceStrength = Math.min(100, confirmedCount * 15);
 
-  // Weighted composite fit score:
-  // FitEstimate = 0.40 * SkillCoverage + 0.25 * ExperienceAlignment + 0.20 * PreferenceAlignment + 0.15 * EvidenceStrength
-  const rawFitEstimate = (0.40 * skillCoverage) +
-                         (0.25 * experienceAlignment) +
-                         (0.20 * preferenceAlignment) +
-                         (0.15 * evidenceStrength);
+  const rawFitEstimate =
+    0.4 * skillCoverage + 0.25 * experienceAlignment + 0.2 * preferenceAlignment + 0.15 * evidenceStrength;
   const fitEstimate = Math.round(rawFitEstimate);
 
-  const confidence = totalSkillsFound >= 4 && confirmedCount >= 3 ? 'HIGH' : totalSkillsFound >= 2 ? 'MEDIUM' : 'LOW';
+  const confidence =
+    totalSkillsFound >= 4 && confirmedCount >= 3 ? 'HIGH' : totalSkillsFound >= 2 ? 'MEDIUM' : 'LOW';
 
-  // Gap Recommendations (Honest learning resources without invented "Accredited" claims)
-  const gapRecommendations = missingSkills.slice(0, 3).map(skill => {
-    return {
-      skill,
-      action: `Review standard competency checklist and add verified experience for ${skill.toUpperCase()} to your evidence ledger.`,
-      freeResourceUrl: `https://www.google.com/search?q=free+learning+resources+for+${encodeURIComponent(skill)}`,
-      accreditedCourseName: `Practical ${skill.toUpperCase()} skills reference guide`
-    };
-  });
+  const gapRecommendations = missingSkills.slice(0, 3).map(skill => ({
+    skill,
+    action: `Review standard competency checklist and add verified experience for ${skill.toUpperCase()} to your evidence ledger.`,
+    freeResourceUrl: `https://www.google.com/search?q=free+learning+resources+for+${encodeURIComponent(skill)}`,
+    accreditedCourseName: `Practical ${skill.toUpperCase()} skills reference guide`,
+  }));
 
   return {
     id: `eval-${job.id}-${Date.now()}`,
     profileId: profile.id,
     postingId: job.id,
-    algorithmVersion: 'friday-4pillar-v2.0-verified',
+    algorithmVersion: 'friday-4pillar-v2.1-verified',
     taxonomyVersion: 'onet-esco-2026.1',
     eligibility,
     fitEstimate,
@@ -255,12 +324,12 @@ export function evaluateMatch(
       skills: skillCoverage,
       experience: experienceAlignment,
       preferences: preferenceAlignment,
-      evidence: evidenceStrength
+      evidence: evidenceStrength,
     },
     hardGates,
     matchedSkills,
     missingSkills,
     gapRecommendations,
-    evaluatedAt: new Date().toISOString()
+    evaluatedAt: new Date().toISOString(),
   };
 }

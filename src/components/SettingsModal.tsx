@@ -40,7 +40,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [tier, setTier] = useState<AISettings['tier']>(settings.tier);
   const [geminiKey, setGeminiKey] = useState(settings.geminiApiKey || '');
-  const [selectedModel, setSelectedModel] = useState(settings.selectedGeminiModel || 'gemini-2.5-flash');
+  const [selectedModel, setSelectedModel] = useState(settings.selectedGeminiModel || 'gemini-3.5-flash-lite');
   const [licenseInput, setLicenseInput] = useState('');
   const [licenseMsg, setLicenseMsg] = useState<{ text: string; isError: boolean } | null>(null);
 
@@ -246,12 +246,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="flex items-center justify-between text-xs pt-1">
                 <span className="text-slate-400">Model Selection:</span>
                 <select
+                  aria-label="Gemini model selection"
                   value={selectedModel}
-                  onChange={e => setSelectedModel(e.target.value as any)}
+                  onChange={e => setSelectedModel(e.target.value as AISettings['selectedGeminiModel'])}
                   className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-white font-mono"
                 >
-                  <option value="gemini-2.5-flash">gemini-2.5-flash (Recommended)</option>
-                  <option value="gemini-1.5-flash">gemini-1.5-flash</option>
+                  <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Recommended • Fast & Low-Cost)</option>
+                  <option value="gemini-3.8-flash">gemini-3.8-flash (Higher Quality)</option>
+                  <option value="gemini-helium">gemini-helium (High-Volume Frontier)</option>
+                  <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Legacy Existing Users)</option>
                 </select>
               </div>
             </div>

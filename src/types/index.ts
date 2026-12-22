@@ -229,12 +229,18 @@ export interface ApplicationRecord {
 
 export type AITier = 'tier1_local' | 'tier2_byok' | 'tier3_cloud';
 
+export type GeminiModelId =
+  | 'gemini-3.5-flash-lite'
+  | 'gemini-3.8-flash'
+  | 'gemini-helium'
+  | 'gemini-2.5-flash-lite';
+
 export interface AISettings {
   tier: AITier;
   geminiApiKey?: string;
   groqApiKey?: string;
   openRouterApiKey?: string;
-  selectedGeminiModel: 'gemini-2.5-flash' | 'gemini-1.5-flash';
+  selectedGeminiModel: GeminiModelId;
   creditBalance: number;
   proLicenseKey?: string;
   isProUnlocked: boolean;
