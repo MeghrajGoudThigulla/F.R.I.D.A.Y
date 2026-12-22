@@ -106,38 +106,52 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   };
 
   const handleVoiceIntakeComplete = async (answers: Record<string, string>) => {
-    const extractedFacts: Omit<EvidenceFact, 'id' | 'profileId' | 'createdAt' | 'updatedAt'>[] = [
-      {
-        kind: 'achievement',
-        statement: answers.q2 || 'Recent professional history',
-        rawExcerpt: answers.q2 || '',
-        reviewState: 'CONFIRMED',
-        sourceLocator: 'Voice Intake: Work History'
-      },
-      {
-        kind: 'credential',
-        statement: `Holds tools/credentials: ${answers.q3}`,
-        rawExcerpt: answers.q3 || '',
-        reviewState: 'CONFIRMED',
-        sourceLocator: 'Voice Intake: Credentials'
-      },
-      {
-        kind: 'achievement',
-        statement: answers.q4 || 'Key career impact',
-        rawExcerpt: answers.q4 || '',
-        reviewState: 'CONFIRMED',
-        sourceLocator: 'Voice Intake: Accomplishments'
-      }
-    ];
+    const q1 = answers.q1?.trim() || '';
+    const q2 = answers.q2?.trim() || '';
+    const q3 = answers.q3?.trim() || '';
+    const q4 = answers.q4?.trim() || '';
+    const q5 = answers.q5?.trim() || '';
 
+    const extractedFacts: Omit<EvidenceFact, 'id' | 'profileId' | 'createdAt' | 'updatedAt'>[] = [];
+    if (q2) {
+      extractedFacts.push({
+        kind: 'achievement',
+        statement: q2,
+        rawExcerpt: q2,
+        reviewState: 'CONFIRMED',
+        sourceLocator: 'Voice Intake: Work History',
+      });
+    }
+    if (q3) {
+      extractedFacts.push({
+        kind: 'credential',
+        statement: `Holds tools/credentials: ${q3}`,
+        rawExcerpt: q3,
+        reviewState: 'CONFIRMED',
+        sourceLocator: 'Voice Intake: Credentials',
+      });
+    }
+    if (q4) {
+      extractedFacts.push({
+        kind: 'achievement',
+        statement: q4,
+        rawExcerpt: q4,
+        reviewState: 'CONFIRMED',
+        sourceLocator: 'Voice Intake: Accomplishments',
+      });
+    }
+
+    const summaryParts = [q1, q2, q4].filter(Boolean);
     const newProfile: Partial<CandidateProfile> = {
-      headline: answers.q1 || 'Skilled Practitioner',
-      summary: `${answers.q1 || 'Practitioner'} with proven experience: ${answers.q2}. Known for: ${answers.q4}`,
-      shiftPreferences: answers.q5 || 'Day shift',
-      licensesAndCertifications: answers.q3 ? answers.q3.split(',').map(s => s.trim()) : []
+      ...(q1 ? { headline: q1 } : {}),
+      ...(summaryParts.length > 0 ? { summary: summaryParts.join('. ') } : {}),
+      ...(q5 ? { shiftPreferences: q5 } : {}),
+      ...(q3 ? { licensesAndCertifications: q3.split(',').map(s => s.trim()).filter(Boolean) } : {}),
     };
 
-    await onImportParsedData(newProfile, extractedFacts);
+    if (Object.keys(newProfile).length > 0 || extractedFacts.length > 0) {
+      await onImportParsedData(newProfile, extractedFacts);
+    }
   };
 
   const handleUpdateFactStatus = async (fact: EvidenceFact, newStatus: ReviewState) => {
@@ -689,6 +703,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         isOpen={isVoiceModalOpen}
         onClose={() => setIsVoiceModalOpen(false)}
         onComplete={handleVoiceIntakeComplete}
+        targetCluster={profile?.targetCluster}
+        profileId={profile?.id}
       />
     </div>
   );
