@@ -43,7 +43,7 @@ export const db = new FridayDatabase();
 // Default initial settings
 export const DEFAULT_AI_SETTINGS: AISettings = {
   tier: 'tier1_local',
-  selectedGeminiModel: 'gemini-2.5-flash',
+  selectedGeminiModel: 'gemini-3.5-flash-lite',
   creditBalance: 0,
   isProUnlocked: false,
 };

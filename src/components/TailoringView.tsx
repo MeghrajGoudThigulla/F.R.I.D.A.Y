@@ -25,7 +25,7 @@ import type {
   AISettings,
   BulletPointDraft
 } from '../types';
-import { generateTailoredDeliverables } from '../services/ai';
+import { generateTailoredDeliverablesDetailed } from '../services/ai';
 import { evaluateFullDocumentAgainstFacts, evaluateSentenceAgainstFacts } from '../services/security';
 import { detectAiSlop } from '../services/security/antiSlop';
 import {
@@ -63,6 +63,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
   const [editingSection, setEditingSection] = useState<'tailoredHeadline' | 'tailoredSummary' | 'coverLetter' | 'outreachPitch' | null>(null);
   const [editedSectionText, setEditedSectionText] = useState('');
   const [exportWarning, setExportWarning] = useState<string | null>(null);
+  const [providerNotice, setProviderNotice] = useState<string | null>(null);
 
   const confirmedFacts = facts.filter(f => f.reviewState === 'CONFIRMED' || f.reviewState === 'CORRECTED');
   const profileContext = profile
@@ -96,9 +97,13 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
     if (!profile || !activeJob) return;
     setIsGenerating(true);
     setExportWarning(null);
+    setProviderNotice(null);
     try {
-      const generated = await generateTailoredDeliverables(profile, confirmedFacts, activeJob, settings);
-      await onSaveTailoredDoc(generated);
+      const result = await generateTailoredDeliverablesDetailed(profile, confirmedFacts, activeJob, settings);
+      await onSaveTailoredDoc(result.document);
+      if (result.fallbackWarning) {
+        setProviderNotice(result.fallbackWarning);
+      }
     } catch (err: any) {
       alert(`Generation failed: ${err.message || 'Unknown error'}`);
     } finally {
@@ -288,6 +293,15 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
             <span>
               <strong>Anti-Slop Score {slopReport.score}:</strong> Detected generic AI buzzwords [{slopReport.flaggedBuzzwords.join(', ')}]. Consider replacing with concrete facts.
+            </span>
+          </div>
+        )}
+
+        {providerNotice && (
+          <div className="mt-4 p-3 rounded-xl bg-amber-950/60 border border-amber-700 text-amber-200 text-xs flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              <strong>Provider Fallback Notice:</strong> {providerNotice}
             </span>
           </div>
         )}

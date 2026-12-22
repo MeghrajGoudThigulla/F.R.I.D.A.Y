@@ -56,7 +56,7 @@ describe('Encrypted Vault Backup / Restore / Wipe Round-Trip', () => {
     await db.settings.add({
       tier: 'tier2_byok',
       geminiApiKey: 'test-placeholder-not-real',
-      selectedGeminiModel: 'gemini-2.5-flash',
+      selectedGeminiModel: 'gemini-3.5-flash-lite',
       creditBalance: 0,
       isProUnlocked: false,
     });
