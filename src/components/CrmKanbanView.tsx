@@ -158,13 +158,14 @@ export const CrmKanbanView: React.FC<CrmKanbanViewProps> = ({
                   </div>
                 ) : (
                   stageApps.map(app => (
-                    <div
+                    <button
+                      type="button"
                       key={app.id}
                       onClick={() => {
                         setSelectedApp(app);
                         setNewSalary(app.salaryOfferedOrDiscussed || '');
                       }}
-                      className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-cyan-500/50 cursor-pointer transition-all shadow-sm hover:shadow-cyan-500/10 space-y-2 group"
+                      className="w-full text-left p-3 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-cyan-500/50 cursor-pointer transition-all shadow-sm hover:shadow-cyan-500/10 space-y-2 group"
                     >
                       <div className="flex items-start justify-between gap-1">
                         <h4 className="text-xs font-bold text-white group-hover:text-cyan-300 transition leading-snug">
@@ -183,7 +184,7 @@ export const CrmKanbanView: React.FC<CrmKanbanViewProps> = ({
                           </span>
                         )}
                       </div>
-                    </div>
+                    </button>
                   ))
                 )}
               </div>
@@ -206,6 +207,7 @@ export const CrmKanbanView: React.FC<CrmKanbanViewProps> = ({
               </div>
 
               <button
+                type="button"
                 onClick={() => setSelectedApp(null)}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
               >
@@ -214,11 +216,12 @@ export const CrmKanbanView: React.FC<CrmKanbanViewProps> = ({
             </div>
 
             {/* Quick Stage Mover */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-2">Advance Stage:</label>
+            <fieldset>
+              <legend className="block text-xs font-semibold text-slate-300 mb-2">Advance Stage:</legend>
               <div className="flex flex-wrap gap-1.5">
                 {STAGES.map(s => (
                   <button
+                    type="button"
                     key={s.id}
                     onClick={() => handleAdvanceStage(selectedApp, s.id)}
                     className={`px-3 py-1 rounded-lg text-xs font-mono transition border ${
@@ -231,16 +234,17 @@ export const CrmKanbanView: React.FC<CrmKanbanViewProps> = ({
                   </button>
                 ))}
               </div>
-            </div>
+            </fieldset>
 
             {/* Salary Negotiation / Offer Tracking */}
             <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
-              <label className="block text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+              <label htmlFor="crm-salary-input" className="block text-xs font-semibold text-slate-200 flex items-center gap-1.5">
                 <DollarSign className="w-4 h-4 text-emerald-400" />
                 <span>Compensation / Offer Details</span>
               </label>
               <div className="flex gap-2">
                 <input
+                  id="crm-salary-input"
                   type="text"
                   placeholder="e.g. $145,000 base + 15% bonus + RSUs or ₹18 LPA"
                   value={newSalary}
@@ -248,6 +252,7 @@ export const CrmKanbanView: React.FC<CrmKanbanViewProps> = ({
                   className="flex-1 bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500 font-mono"
                 />
                 <button
+                  type="button"
                   onClick={handleSaveSalary}
                   className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
                 >
@@ -297,6 +302,7 @@ export const CrmKanbanView: React.FC<CrmKanbanViewProps> = ({
                     className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
                   />
                   <button
+                    type="button"
                     onClick={handleAddContact}
                     className="px-2.5 py-1.5 rounded-lg bg-cyan-600 text-white text-xs font-semibold"
                   >
@@ -324,6 +330,7 @@ export const CrmKanbanView: React.FC<CrmKanbanViewProps> = ({
                   className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white"
                 />
                 <button
+                  type="button"
                   onClick={handleAddNote}
                   className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-semibold"
                 >
@@ -335,6 +342,7 @@ export const CrmKanbanView: React.FC<CrmKanbanViewProps> = ({
             {/* Footer Actions */}
             <div className="flex items-center justify-between pt-3 border-t border-slate-800">
               <button
+                type="button"
                 onClick={async () => {
                   if (confirm('Delete this application record?')) {
                     await onDeleteApplication(selectedApp.id);
@@ -348,6 +356,7 @@ export const CrmKanbanView: React.FC<CrmKanbanViewProps> = ({
               </button>
 
               <button
+                type="button"
                 onClick={() => setSelectedApp(null)}
                 className="px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-semibold"
               >

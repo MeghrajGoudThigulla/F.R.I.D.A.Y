@@ -185,6 +185,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
 
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={handleGenerate}
               disabled={isGenerating}
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white text-xs font-bold transition shadow-lg shadow-teal-600/25 disabled:opacity-50"
@@ -220,6 +221,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
           {/* Sub-Tabs: Resume Bullets | Cover Letter | Outreach Note | STAR Interview */}
           <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
             <button
+              type="button"
               onClick={() => setActiveTab('resume')}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition ${
                 activeTab === 'resume'
@@ -232,6 +234,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={() => setActiveTab('coverLetter')}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition ${
                 activeTab === 'coverLetter'
@@ -244,6 +247,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={() => setActiveTab('outreach')}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition ${
                 activeTab === 'outreach'
@@ -256,6 +260,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={() => setActiveTab('interview')}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition ${
                 activeTab === 'interview'
@@ -343,12 +348,14 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
                                 />
                                 <div className="flex gap-2">
                                   <button
+                                    type="button"
                                     onClick={() => handleSaveBulletEdit(bullet)}
                                     className="px-3 py-1 rounded bg-cyan-600 text-white text-xs font-semibold"
                                   >
                                     Save & Re-Check Gate
                                   </button>
                                   <button
+                                    type="button"
                                     onClick={() => setEditingBulletId(null)}
                                     className="px-3 py-1 rounded bg-slate-800 text-slate-400 text-xs"
                                   >
@@ -370,6 +377,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
                           </div>
 
                           <button
+                            type="button"
                             onClick={() => {
                               setEditingBulletId(bullet.id);
                               setEditedBulletText(bullet.draft);
@@ -397,6 +405,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
 
                 <div className="space-y-3">
                   <button
+                    type="button"
                     onClick={handleExportPdf}
                     disabled={hasBlockedBullets}
                     className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white text-xs font-bold transition shadow-lg shadow-cyan-600/20 disabled:opacity-40 disabled:cursor-not-allowed"
@@ -406,6 +415,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
                   </button>
 
                   <button
+                    type="button"
                     onClick={handleExportDocx}
                     disabled={hasBlockedBullets}
                     className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-800/60 text-xs font-bold transition disabled:opacity-40 disabled:cursor-not-allowed"
@@ -415,6 +425,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => onMarkAsApplied(activeJob, tailoredDoc)}
                     className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shadow-lg shadow-emerald-600/20"
                   >
@@ -455,6 +466,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
               <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                 <h3 className="text-base font-bold text-white">Truthful Evidence-Linked Cover Letter</h3>
                 <button
+                  type="button"
                   onClick={() => handleCopy(tailoredDoc.coverLetter, 'cl')}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-semibold transition"
                 >
@@ -478,6 +490,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
                   <p className="text-xs text-slate-400">Perfect for cold LinkedIn InMail, email outreach, or WhatsApp/SMS hiring channels.</p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => handleCopy(tailoredDoc.outreachPitch, 'pitch')}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-semibold transition"
                 >

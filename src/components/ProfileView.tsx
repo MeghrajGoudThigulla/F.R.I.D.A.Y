@@ -190,6 +190,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
             {/* Voice-to-Resume Intake */}
             <button
+              type="button"
               onClick={() => setIsVoiceModalOpen(true)}
               className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white text-xs font-semibold transition shadow-lg shadow-cyan-600/20"
             >
@@ -223,10 +224,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
             {/* Career Cluster Selector */}
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+              <label htmlFor="profile-cluster-select" className="block text-xs font-semibold text-slate-300 mb-1.5">
                 Target Occupational Cluster
               </label>
               <select
+                id="profile-cluster-select"
                 value={profile.targetCluster}
                 onChange={e => onSaveProfile({ ...profile, targetCluster: e.target.value as CareerClusterId })}
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500 font-medium"
@@ -245,8 +247,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {/* Candidate Name & Title */}
             <div className="grid grid-cols-1 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Full Name</label>
+                <label htmlFor="profile-name-input" className="block text-xs font-semibold text-slate-300 mb-1">Full Name</label>
                 <input
+                  id="profile-name-input"
                   type="text"
                   value={profile.name}
                   onChange={e => onSaveProfile({ ...profile, name: e.target.value })}
@@ -255,8 +258,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Target Headline</label>
+                <label htmlFor="profile-headline-input" className="block text-xs font-semibold text-slate-300 mb-1">Target Headline</label>
                 <input
+                  id="profile-headline-input"
                   type="text"
                   value={profile.headline}
                   onChange={e => onSaveProfile({ ...profile, headline: e.target.value })}
@@ -266,9 +270,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
 
             {/* Contact Details */}
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-slate-300">Contact Details</label>
+            <fieldset className="space-y-2">
+              <legend className="block text-xs font-semibold text-slate-300 mb-2">Contact Details</legend>
               <input
+                aria-label="Email Address"
                 type="email"
                 placeholder="Email Address"
                 value={profile.contact.email}
@@ -276,6 +281,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500"
               />
               <input
+                aria-label="Phone Number"
                 type="text"
                 placeholder="Phone Number"
                 value={profile.contact.phone || ''}
@@ -283,21 +289,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500"
               />
               <input
+                aria-label="Location"
                 type="text"
                 placeholder="Location (City, State / Remote)"
                 value={profile.contact.location || ''}
                 onChange={e => onSaveProfile({ ...profile, contact: { ...profile.contact, location: e.target.value } })}
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500"
               />
-            </div>
+            </fieldset>
 
             {/* Critical Gate Fields */}
             <div className="space-y-3 pt-2 border-t border-slate-800">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label htmlFor="profile-workauth-input" className="block text-xs font-semibold text-slate-300 mb-1">
                   Work Authorization Status
                 </label>
                 <input
+                  id="profile-workauth-input"
                   type="text"
                   placeholder="e.g. US Citizen, Permanent Resident, H1B"
                   value={profile.workAuthorization}
@@ -307,10 +315,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label htmlFor="profile-yoe-input" className="block text-xs font-semibold text-slate-300 mb-1">
                   Years of Professional Experience
                 </label>
                 <input
+                  id="profile-yoe-input"
                   type="number"
                   min={0}
                   max={50}
@@ -321,10 +330,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label htmlFor="profile-certs-input" className="block text-xs font-semibold text-slate-300 mb-1">
                   Licenses & Certifications (Comma Separated)
                 </label>
                 <input
+                  id="profile-certs-input"
                   type="text"
                   placeholder="e.g. RN License, BLS, AWS Solutions Architect, OSHA-30"
                   value={profile.licensesAndCertifications.join(', ')}
@@ -339,10 +349,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
             {/* Summary */}
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label htmlFor="profile-summary-textarea" className="block text-xs font-semibold text-slate-300 mb-1">
                 Executive Profile Summary
               </label>
               <textarea
+                id="profile-summary-textarea"
                 rows={3}
                 value={profile.summary}
                 onChange={e => onSaveProfile({ ...profile, summary: e.target.value })}
@@ -371,6 +382,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="flex items-center gap-1.5 text-xs">
               {(['ALL', 'CONFIRMED', 'UNREVIEWED', 'REJECTED'] as const).map(st => (
                 <button
+                  type="button"
                   key={st}
                   onClick={() => setFilterState(st)}
                   className={`px-2.5 py-1 rounded-lg font-mono text-[11px] transition ${
@@ -411,6 +423,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className="flex-1 bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500"
               />
               <button
+                type="button"
                 onClick={handleAddNewFact}
                 disabled={!newFactStatement.trim()}
                 className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold disabled:opacity-40 transition"
@@ -474,12 +487,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           />
                           <div className="flex gap-2">
                             <button
+                              type="button"
                               onClick={() => handleSaveEditFact(fact)}
                               className="px-2.5 py-1 rounded bg-cyan-600 text-white text-[11px] font-semibold"
                             >
                               Save Corrected
                             </button>
                             <button
+                              type="button"
                               onClick={() => setEditingFactId(null)}
                               className="px-2.5 py-1 rounded bg-slate-800 text-slate-400 text-[11px]"
                             >
@@ -506,6 +521,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     <div className="flex items-center gap-1 shrink-0 pt-1">
                       {fact.reviewState !== 'CONFIRMED' && (
                         <button
+                          type="button"
                           onClick={() => handleUpdateFactStatus(fact, 'CONFIRMED')}
                           className="p-1 rounded hover:bg-emerald-950 text-slate-400 hover:text-emerald-400 transition"
                           title="Confirm as Verified Truth"
@@ -516,6 +532,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
                       {fact.reviewState !== 'REJECTED' && (
                         <button
+                          type="button"
                           onClick={() => handleUpdateFactStatus(fact, 'REJECTED')}
                           className="p-1 rounded hover:bg-rose-950 text-slate-400 hover:text-rose-400 transition"
                           title="Reject / Disregard"
@@ -525,6 +542,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       )}
 
                       <button
+                        type="button"
                         onClick={() => {
                           setEditingFactId(fact.id);
                           setEditedStatement(fact.statement);
@@ -536,6 +554,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       </button>
 
                       <button
+                        type="button"
                         onClick={() => onDeleteFact(fact.id)}
                         className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-rose-400 transition"
                         title="Delete from Ledger"

@@ -45,6 +45,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
       <div className="w-full max-w-xl glass-panel-glow rounded-3xl bg-slate-900 border border-slate-700 p-7 shadow-2xl relative space-y-6">
         <button
+          type="button"
           onClick={onClose}
           className="absolute top-5 right-5 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
         >
@@ -102,6 +103,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
         {/* Purchase CTA Buttons */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
           <button
+            type="button"
             onClick={() => triggerProCheckout('polar')}
             className="flex items-center justify-center gap-2 py-3 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white text-xs font-bold transition shadow-lg shadow-cyan-600/25"
           >
@@ -110,6 +112,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
           </button>
 
           <button
+            type="button"
             onClick={() => triggerProCheckout('dodo')}
             className="flex items-center justify-center gap-2 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-800/60 text-xs font-bold transition"
           >
@@ -121,10 +124,11 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
         {/* License Key Activation Input */}
         <div className="pt-3 border-t border-slate-800 space-y-2">
           <div className="flex items-center justify-between">
-            <label className="block text-[11px] font-mono text-slate-400">
+            <label htmlFor="pro-modal-license-input" className="block text-[11px] font-mono text-slate-400">
               Paste cryptographically signed license token:
             </label>
             <button
+              type="button"
               onClick={() => setLicenseKey(OFFICIAL_DEMO_PRO_LICENSE)}
               className="text-[11px] font-mono text-cyan-400 hover:text-cyan-300 underline"
             >
@@ -133,6 +137,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
           </div>
           <div className="flex gap-2">
             <input
+              id="pro-modal-license-input"
               type="text"
               placeholder="Paste license token..."
               value={licenseKey}
@@ -140,6 +145,7 @@ export const ProUpgradeModal: React.FC<ProUpgradeModalProps> = ({
               className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white font-mono"
             />
             <button
+              type="button"
               onClick={handleActivate}
               className="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold"
             >

@@ -148,6 +148,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
           >
@@ -223,7 +224,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {tier === 'tier2_byok' && (
             <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
               <div className="flex items-center justify-between text-xs">
-                <label className="font-semibold text-slate-300">Google Gemini API Key</label>
+                <label htmlFor="settings-gemini-key" className="font-semibold text-slate-300">Google Gemini API Key</label>
                 <a
                   href="https://aistudio.google.com/app/apikey"
                   target="_blank"
@@ -235,6 +236,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </a>
               </div>
               <input
+                id="settings-gemini-key"
                 type="password"
                 placeholder="AIzaSy..."
                 value={geminiKey}
@@ -258,6 +260,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           <div className="flex justify-end">
             <button
+              type="button"
               onClick={handleSaveAI}
               className="px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition"
             >
@@ -293,6 +296,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white font-mono"
             />
             <button
+              type="button"
               onClick={() => setLicenseInput(OFFICIAL_DEMO_PRO_LICENSE)}
               className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-cyan-400 hover:text-cyan-300 text-[11px] font-mono border border-slate-700"
               title="Insert Signed Test Token"
@@ -300,12 +304,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               Test Token
             </button>
             <button
+              type="button"
               onClick={handleActivateLicense}
               className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold"
             >
               Verify & Activate
             </button>
             <button
+              type="button"
               onClick={() => triggerProCheckout('polar')}
               className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-800 text-xs font-semibold flex items-center gap-1"
             >
@@ -342,6 +348,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           <div className="flex gap-3">
             <button
+              type="button"
               onClick={handleExportBackup}
               className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-teal-300 border border-teal-800/60 text-xs font-semibold"
             >
@@ -374,6 +381,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           <button
+            type="button"
             onClick={handleWipeData}
             className="px-3 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900 text-rose-300 border border-rose-800 text-xs font-semibold transition"
           >

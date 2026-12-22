@@ -1,14 +1,7 @@
 // F.R.I.D.A.Y - Closed-Loop Document Exporter & Real Text-Layer ATS Verifier
 // Conforming to PRD v3.0 QA-06 & QA-07 / PRD v4.0 R-09
-// Polyfill for Uint8Array.prototype.toHex in environments where it is not yet native
-if (typeof Uint8Array !== 'undefined' && !(Uint8Array.prototype as any).toHex) {
-  (Uint8Array.prototype as any).toHex = function () {
-    return Array.from(this).map((b: any) => b.toString(16).padStart(2, '0')).join('');
-  };
-}
-
 import { jsPDF } from 'jspdf';
-import * as pdfjsLib from 'pdfjs-dist';
+import { pdfjsLib } from '../parser/pdfjs';
 import {
   Document,
   Packer,
