@@ -35,6 +35,8 @@ export interface CandidateContact {
 
 export interface CandidateProfile {
   id: string;
+  personaLabel?: string;
+  isActive?: boolean;
   name: string;
   headline: string;
   contact: CandidateContact;
@@ -68,9 +70,72 @@ export interface EvidenceFact {
   rawExcerpt: string;
   reviewState: ReviewState;
   sourceLocator?: string; // "Page 1, Paragraph 2" or "Voice Intake: Q2"
+  fingerprint?: string; // sha256(normalizedStatement + '|' + normalizedSourceLocator)
   confirmedAt?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ExperienceEntry {
+  id: string;
+  profileId: string;
+  company: string;
+  title: string;
+  location?: string;
+  startDate: string; // YYYY-MM
+  endDate: string | null; // null => Present
+  hoursPerWeek?: number;
+  cluster: CareerClusterId;
+  highlights: string[];
+  evidenceFactIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EducationEntry {
+  id: string;
+  profileId: string;
+  institution: string;
+  degree: string;
+  field?: string;
+  graduationDate?: string; // YYYY-MM or YYYY
+  gpa?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CredentialStatus = 'ACTIVE' | 'EXPIRED' | 'PENDING_RENEWAL' | 'INACTIVE';
+
+export interface CredentialEntry {
+  id: string;
+  profileId: string;
+  name: string;
+  issuer: string;
+  licenseNumber?: string;
+  stateOrRegion?: string;
+  issuedAt?: string;
+  expiresAt?: string;
+  status: CredentialStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectEntry {
+  id: string;
+  profileId: string;
+  name: string;
+  url?: string;
+  stack: string[];
+  highlights: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VaultMeta {
+  id: 'singleton';
+  schemaVersion: number;
+  lastBackupAt?: string;
+  lastSyncAt?: string;
 }
 
 export type JobFreshness = 'CURRENT_CONFIRMED' | 'STALE_UNKNOWN' | 'CLOSED_CONFIRMED' | 'USER_CLIPPED_UNVERIFIED';
@@ -236,6 +301,7 @@ export type GeminiModelId =
   | 'gemini-2.5-flash-lite';
 
 export interface AISettings {
+  id?: string;
   tier: AITier;
   geminiApiKey?: string;
   groqApiKey?: string;

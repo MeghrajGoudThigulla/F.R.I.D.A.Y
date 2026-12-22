@@ -9,6 +9,8 @@ export async function seedDemoDataIfEmpty(): Promise<void> {
   const demoProfileId = 'profile-demo-001';
   const demoProfile: CandidateProfile = {
     id: demoProfileId,
+    personaLabel: 'Senior SWE (Demo)',
+    isActive: true,
     name: 'Alex Rivera',
     headline: 'Senior Full-Stack & Cloud Systems Engineer',
     contact: {
@@ -170,4 +172,53 @@ Requirements:
   await db.profiles.add(demoProfile);
   await db.evidenceFacts.bulkAdd(demoFacts);
   await db.jobPostings.add(demoJob);
+
+  const nowIso = new Date().toISOString();
+  await db.experienceEntries.add({
+    id: 'exp-demo-001',
+    profileId: demoProfileId,
+    company: 'Horizon Cloud Labs',
+    title: 'Senior Software Engineer',
+    location: 'Austin, TX (Remote)',
+    startDate: '2022-01',
+    endDate: null,
+    hoursPerWeek: 40,
+    cluster: 'software_data',
+    highlights: [
+      'Led a 5-person platform engineering squad and mentored 4 engineers.',
+      'Architected high-throughput microservices handling 15,000 requests per second with 99.98% uptime.',
+      'Reduced AWS infrastructure operational spend by 35% through container right-sizing and spot instances.',
+    ],
+    evidenceFactIds: ['fact-1', 'fact-2', 'fact-3'],
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  });
+
+  await db.credentialEntries.bulkAdd([
+    {
+      id: 'cred-demo-001',
+      profileId: demoProfileId,
+      name: 'AWS Certified Solutions Architect - Associate',
+      issuer: 'Amazon Web Services',
+      licenseNumber: 'AWS-8921-2024',
+      issuedAt: '2024-03',
+      status: 'ACTIVE',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    {
+      id: 'cred-demo-002',
+      profileId: demoProfileId,
+      name: 'Certified Kubernetes Administrator (CKA)',
+      issuer: 'CNCF',
+      status: 'ACTIVE',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ]);
+
+  await db.vaultMeta.put({
+    id: 'singleton',
+    schemaVersion: 2,
+  });
 }
