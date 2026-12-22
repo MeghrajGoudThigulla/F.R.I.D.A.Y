@@ -1,15 +1,16 @@
 // F.R.I.D.A.Y - Client-side IndexedDB Local Vault via Dexie
-// Conforming to PRD v3.0 §9 / PRD v4.0 (Encrypted settings, ciphertext-only integrity)
+// Conforming to PRD v3.0 §9 / PRD v4.0 (Ciphertext-only integrity, Zod-validated restore)
 import Dexie, { type Table } from 'dexie';
+import { z } from 'zod';
 import type {
+  AISettings,
+  ApplicationRecord,
   CandidateProfile,
+  EarnFirstOrder,
   EvidenceFact,
   JobPosting,
   MatchEvaluation,
   TailoredDocument,
-  ApplicationRecord,
-  AISettings,
-  EarnFirstOrder
 } from '../types';
 
 export class FridayDatabase extends Dexie {
@@ -32,7 +33,7 @@ export class FridayDatabase extends Dexie {
       tailoredDocuments: 'id, profileId, postingId, templateId',
       applications: 'id, postingId, profileId, stage, appliedDate, followUpDate',
       settings: 'tier',
-      earnFirstOrders: 'id, clientEmail, status, packageType, createdAt'
+      earnFirstOrders: 'id, clientEmail, status, packageType, createdAt',
     });
   }
 }
@@ -57,6 +58,19 @@ export async function getOrInitSettings(): Promise<AISettings> {
   return DEFAULT_AI_SETTINGS;
 }
 
+function getWebCrypto(): Crypto {
+  if (typeof globalThis !== 'undefined' && globalThis.crypto?.subtle) {
+    return globalThis.crypto;
+  }
+  throw new Error('Web Crypto API is not available in this environment.');
+}
+
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
 // Passphrase strength validation
 export function validatePassphraseStrength(passphrase: string): { isValid: boolean; error?: string } {
   if (passphrase.length < 8) {
@@ -69,6 +83,31 @@ export function validatePassphraseStrength(passphrase: string): { isValid: boole
   }
   return { isValid: true };
 }
+
+const BackupEnvelopeSchema = z.object({
+  version: z.number().int().min(1).max(3).optional(),
+  kdfIterations: z.number().int().min(100_000).max(2_000_000).optional(),
+  ciphertextChecksum: z.string().regex(/^[0-9a-f]{64}$/i).optional(),
+  salt: z.array(z.number().int().min(0).max(255)).min(16),
+  iv: z.array(z.number().int().min(0).max(255)).length(12),
+  ciphertext: z.array(z.number().int().min(0).max(255)).min(16),
+});
+
+const BackupPayloadSchema = z.object({
+  schemaVersion: z.string(),
+  exportedAt: z.string(),
+  profiles: z.array(z.object({ id: z.string() }).passthrough()).optional(),
+  evidenceFacts: z.array(z.object({ id: z.string(), profileId: z.string() }).passthrough()).optional(),
+  jobPostings: z.array(z.object({ id: z.string() }).passthrough()).optional(),
+  matchEvaluations: z.array(z.object({ id: z.string() }).passthrough()).optional(),
+  tailoredDocuments: z.array(z.object({ id: z.string() }).passthrough()).optional(),
+  applications: z.array(z.object({ id: z.string() }).passthrough()).optional(),
+  earnFirstOrders: z.array(z.object({ id: z.string() }).passthrough()).optional(),
+});
+
+// OWASP 2025/2026 PBKDF2-HMAC-SHA256 recommended iterations
+const DEFAULT_PBKDF2_ITERATIONS = 600_000;
+const LEGACY_PBKDF2_ITERATIONS = 100_000;
 
 // AES-GCM Encrypted Backup & Restore Utilities (PRD v3.0 FR-120 / R-12)
 // Protects candidate privacy: Checksum is calculated strictly over CIPHERTEXT, never plaintext!
@@ -93,22 +132,22 @@ export async function exportEncryptedBackup(passphrase: string): Promise<string>
   const jsonString = JSON.stringify(allData);
   const encoder = new TextEncoder();
   const data = encoder.encode(jsonString);
+  const webCrypto = getWebCrypto();
 
-  // Derive AES-GCM 256 key via PBKDF2 with 100,000 iterations
-  const salt = window.crypto.getRandomValues(new Uint8Array(16));
-  const keyMaterial = await window.crypto.subtle.importKey(
+  const salt = webCrypto.getRandomValues(new Uint8Array(16));
+  const keyMaterial = await webCrypto.subtle.importKey(
     'raw',
-    encoder.encode(passphrase),
+    toArrayBuffer(encoder.encode(passphrase)),
     { name: 'PBKDF2' },
     false,
     ['deriveKey']
   );
 
-  const key = await window.crypto.subtle.deriveKey(
+  const key = await webCrypto.subtle.deriveKey(
     {
       name: 'PBKDF2',
-      salt,
-      iterations: 100000,
+      salt: toArrayBuffer(salt),
+      iterations: DEFAULT_PBKDF2_ITERATIONS,
       hash: 'SHA-256',
     },
     keyMaterial,
@@ -117,20 +156,21 @@ export async function exportEncryptedBackup(passphrase: string): Promise<string>
     ['encrypt']
   );
 
-  const iv = window.crypto.getRandomValues(new Uint8Array(12));
-  const encryptedContent = await window.crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv },
+  const iv = webCrypto.getRandomValues(new Uint8Array(12));
+  const encryptedContent = await webCrypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: toArrayBuffer(iv) },
     key,
-    data
+    toArrayBuffer(data)
   );
 
-  // Ciphertext-only SHA-256 checksum (zero plaintext data or plaintext hashes in the envelope)
-  const hashBuffer = await window.crypto.subtle.digest('SHA-256', encryptedContent);
+  // Ciphertext-only SHA-256 checksum (zero plaintext metadata leakage in the envelope)
+  const hashBuffer = await webCrypto.subtle.digest('SHA-256', encryptedContent);
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   const ciphertextChecksum = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 
   const packageObj = {
-    version: 2,
+    version: 3,
+    kdfIterations: DEFAULT_PBKDF2_ITERATIONS,
     ciphertextChecksum,
     salt: Array.from(salt),
     iv: Array.from(iv),
@@ -140,22 +180,28 @@ export async function exportEncryptedBackup(passphrase: string): Promise<string>
   return JSON.stringify(packageObj, null, 2);
 }
 
-export async function importAndRestoreBackup(backupJsonStr: string, passphrase: string): Promise<{ success: boolean; message: string }> {
+export async function importAndRestoreBackup(
+  backupJsonStr: string,
+  passphrase: string
+): Promise<{ success: boolean; message: string }> {
   try {
-    const parsed = JSON.parse(backupJsonStr);
-    if (!parsed.ciphertext || !parsed.salt || !parsed.iv) {
+    const rawParsed = JSON.parse(backupJsonStr);
+    const envelopeCheck = BackupEnvelopeSchema.safeParse(rawParsed);
+    if (!envelopeCheck.success) {
       throw new Error('Corrupted or invalid F.R.I.D.A.Y backup file structure.');
     }
+    const parsed = envelopeCheck.data;
 
+    const webCrypto = getWebCrypto();
     const ciphertext = new Uint8Array(parsed.ciphertext);
 
     // Verify ciphertext checksum if present
     if (parsed.ciphertextChecksum) {
-      const hashBuffer = await window.crypto.subtle.digest('SHA-256', ciphertext);
+      const hashBuffer = await webCrypto.subtle.digest('SHA-256', toArrayBuffer(ciphertext));
       const hashArray = Array.from(new Uint8Array(hashBuffer));
       const computedChecksum = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 
-      if (computedChecksum !== parsed.ciphertextChecksum) {
+      if (computedChecksum.toLowerCase() !== parsed.ciphertextChecksum.toLowerCase()) {
         throw new Error('Ciphertext checksum mismatch. Backup file is corrupted.');
       }
     }
@@ -163,20 +209,22 @@ export async function importAndRestoreBackup(backupJsonStr: string, passphrase: 
     const salt = new Uint8Array(parsed.salt);
     const iv = new Uint8Array(parsed.iv);
     const encoder = new TextEncoder();
+    const iterations =
+      parsed.kdfIterations ?? (parsed.version && parsed.version >= 3 ? DEFAULT_PBKDF2_ITERATIONS : LEGACY_PBKDF2_ITERATIONS);
 
-    const keyMaterial = await window.crypto.subtle.importKey(
+    const keyMaterial = await webCrypto.subtle.importKey(
       'raw',
-      encoder.encode(passphrase),
+      toArrayBuffer(encoder.encode(passphrase)),
       { name: 'PBKDF2' },
       false,
       ['deriveKey']
     );
 
-    const key = await window.crypto.subtle.deriveKey(
+    const key = await webCrypto.subtle.deriveKey(
       {
         name: 'PBKDF2',
-        salt,
-        iterations: 100000,
+        salt: toArrayBuffer(salt),
+        iterations,
         hash: 'SHA-256',
       },
       keyMaterial,
@@ -185,57 +233,71 @@ export async function importAndRestoreBackup(backupJsonStr: string, passphrase: 
       ['decrypt']
     );
 
-    const decrypted = await window.crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv },
+    const decrypted = await webCrypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: toArrayBuffer(iv) },
       key,
-      ciphertext
+      toArrayBuffer(ciphertext)
     );
 
     const decoder = new TextDecoder();
-    const data = JSON.parse(decoder.decode(decrypted));
+    const decodedJson = JSON.parse(decoder.decode(decrypted));
+    const payloadCheck = BackupPayloadSchema.safeParse(decodedJson);
+    if (!payloadCheck.success) {
+      throw new Error('Decrypted backup payload failed schema validation.');
+    }
+    const data = payloadCheck.data;
 
     // Transactional restore
-    await db.transaction('rw', [
-      db.profiles,
-      db.evidenceFacts,
-      db.jobPostings,
-      db.matchEvaluations,
-      db.tailoredDocuments,
-      db.applications,
-      db.earnFirstOrders
-    ], async () => {
-      if (data.profiles?.length) await db.profiles.bulkPut(data.profiles);
-      if (data.evidenceFacts?.length) await db.evidenceFacts.bulkPut(data.evidenceFacts);
-      if (data.jobPostings?.length) await db.jobPostings.bulkPut(data.jobPostings);
-      if (data.matchEvaluations?.length) await db.matchEvaluations.bulkPut(data.matchEvaluations);
-      if (data.tailoredDocuments?.length) await db.tailoredDocuments.bulkPut(data.tailoredDocuments);
-      if (data.applications?.length) await db.applications.bulkPut(data.applications);
-      if (data.earnFirstOrders?.length) await db.earnFirstOrders.bulkPut(data.earnFirstOrders);
-    });
+    await db.transaction(
+      'rw',
+      [
+        db.profiles,
+        db.evidenceFacts,
+        db.jobPostings,
+        db.matchEvaluations,
+        db.tailoredDocuments,
+        db.applications,
+        db.earnFirstOrders,
+      ],
+      async () => {
+        if (data.profiles?.length) await db.profiles.bulkPut(data.profiles as unknown as CandidateProfile[]);
+        if (data.evidenceFacts?.length) await db.evidenceFacts.bulkPut(data.evidenceFacts as unknown as EvidenceFact[]);
+        if (data.jobPostings?.length) await db.jobPostings.bulkPut(data.jobPostings as unknown as JobPosting[]);
+        if (data.matchEvaluations?.length) {
+          await db.matchEvaluations.bulkPut(data.matchEvaluations as unknown as MatchEvaluation[]);
+        }
+        if (data.tailoredDocuments?.length) {
+          await db.tailoredDocuments.bulkPut(data.tailoredDocuments as unknown as TailoredDocument[]);
+        }
+        if (data.applications?.length) await db.applications.bulkPut(data.applications as unknown as ApplicationRecord[]);
+        if (data.earnFirstOrders?.length) {
+          await db.earnFirstOrders.bulkPut(data.earnFirstOrders as unknown as EarnFirstOrder[]);
+        }
+      }
+    );
 
     return { success: true, message: 'Vault restored successfully with verified ciphertext integrity.' };
   } catch (err: any) {
-    return { success: false, message: err.message || 'Decryption failed. Incorrect passphrase or corrupted backup.' };
+    return { success: false, message: err?.message || 'Decryption failed. Incorrect passphrase or corrupted backup.' };
   }
 }
 
 // Complete local delete (PRD v3.0 FR-005 / R-13)
-export async function clearAllLocalVault(): Promise<void> {
-  await db.transaction('rw', [
+export async function clearAllLocalVault(options?: { includeSettings?: boolean }): Promise<void> {
+  const tables = [
     db.profiles,
     db.evidenceFacts,
     db.jobPostings,
     db.matchEvaluations,
     db.tailoredDocuments,
     db.applications,
-    db.earnFirstOrders
-  ], async () => {
-    await db.profiles.clear();
-    await db.evidenceFacts.clear();
-    await db.jobPostings.clear();
-    await db.matchEvaluations.clear();
-    await db.tailoredDocuments.clear();
-    await db.applications.clear();
-    await db.earnFirstOrders.clear();
+    db.earnFirstOrders,
+    ...(options?.includeSettings ? [db.settings] : []),
+  ];
+
+  await db.transaction('rw', tables, async () => {
+    for (const table of tables) {
+      await table.clear();
+    }
   });
 }

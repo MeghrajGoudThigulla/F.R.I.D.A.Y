@@ -1,10 +1,13 @@
-// F.R.I.D.A.Y - Cryptographic License Engine & Commercial Monetization
-// Implements Web Crypto HMAC-SHA256 cryptographic signature validation (PRD v3.0 / v4.0)
+// F.R.I.D.A.Y - Asymmetric Ed25519 License Verification & Commercial Monetization
+// The client ONLY embeds an Ed25519 PUBLIC key (never a signing secret).
+// Signing happens offline via scripts/sign-license.mjs (until Phase 6 Cloudflare Worker).
 
 export interface LicensePayload {
   sub: string;
   tier: 'pro_lifetime' | 'coach_annual';
   issuedAt: string;
+  expiresAt?: string;
+  keyId?: string;
   features: string[];
 }
 
@@ -15,31 +18,31 @@ export interface LicenseValidationResult {
   message: string;
 }
 
-// Client verification key for F.R.I.D.A.Y license tokens
-// In production, the private/signing key lives exclusively in the Cloudflare Worker secrets.
-// The client embeds the verification key bytes to verify authenticity offline.
-const LICENSE_VERIFICATION_KEY_HEX = '4f62e89b21a378d31a5c4e9f7823b169542a0c71e89b2f67a4e8d2c1b9f7a530';
+// Public key injected at build time (SPKI hex, 44 bytes = 88 hex chars for Ed25519).
+// Leave unset in local dev unless testing with your own generated keypair.
+export function getConfiguredPublicKeySpkiHex(): string {
+  return (import.meta.env.VITE_FRIDAY_LICENSE_PUBLIC_KEY_SPKI_HEX || '').trim();
+}
 
-// Get subtle crypto instance in either browser (window.crypto) or node (globalThis.crypto)
 function getSubtleCrypto(): SubtleCrypto {
-  if (typeof window !== 'undefined' && window.crypto?.subtle) {
-    return window.crypto.subtle;
-  }
-  if (typeof globalThis !== 'undefined' && (globalThis as any).crypto?.subtle) {
-    return (globalThis as any).crypto.subtle;
+  if (typeof globalThis !== 'undefined' && globalThis.crypto?.subtle) {
+    return globalThis.crypto.subtle;
   }
   throw new Error('Web Crypto API (crypto.subtle) is not available in this environment.');
 }
+
 function hexToBytes(hex: string): Uint8Array {
-  const cleanHex = hex.replace(/[^0-9a-fA-F]/g, '');
+  const cleanHex = hex.trim();
+  if (!/^[0-9a-fA-F]+$/.test(cleanHex) || cleanHex.length % 2 !== 0) {
+    throw new Error('Malformed hexadecimal value.');
+  }
   const bytes = new Uint8Array(cleanHex.length / 2);
   for (let i = 0; i < cleanHex.length; i += 2) {
-    bytes[i / 2] = parseInt(cleanHex.substring(i, i + 2), 16);
+    bytes[i / 2] = Number.parseInt(cleanHex.substring(i, i + 2), 16);
   }
   return bytes;
 }
 
-// Base64Url helpers
 function base64UrlDecode(str: string): string {
   let base64 = str.replace(/-/g, '+').replace(/_/g, '/');
   while (base64.length % 4) {
@@ -51,15 +54,20 @@ function base64UrlDecode(str: string): string {
   return Buffer.from(base64, 'base64').toString('utf-8');
 }
 
-function base64UrlEncode(str: string): string {
-  let base64 = typeof btoa !== 'undefined'
-    ? btoa(str)
-    : Buffer.from(str, 'utf-8').toString('base64');
-  return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
 }
 
-// Cryptographic License Verification via Web Crypto API (HMAC-SHA256)
-export async function verifyLicenseKey(licenseToken: string): Promise<LicenseValidationResult> {
+/**
+ * Verifies an Ed25519-signed license token (`<payload_b64url>.<signature_hex>`) completely offline.
+ * The private signing key NEVER exists in the client bundle.
+ */
+export async function verifyLicenseKey(
+  licenseToken: string,
+  publicKeySpkiHexOverride?: string
+): Promise<LicenseValidationResult> {
   const clean = licenseToken.trim();
   const parts = clean.split('.');
 
@@ -67,7 +75,16 @@ export async function verifyLicenseKey(licenseToken: string): Promise<LicenseVal
     return {
       isValid: false,
       tier: 'free',
-      message: 'Invalid license format. Expected format: <payload>.<signature>'
+      message: 'Invalid license format. Expected format: <payload>.<signature>',
+    };
+  }
+
+  const spkiHex = (publicKeySpkiHexOverride ?? getConfiguredPublicKeySpkiHex()).trim();
+  if (!spkiHex) {
+    return {
+      isValid: false,
+      tier: 'free',
+      message: 'License verification public key is not configured for this build.',
     };
   }
 
@@ -77,41 +94,50 @@ export async function verifyLicenseKey(licenseToken: string): Promise<LicenseVal
     const payloadJson = base64UrlDecode(payloadB64);
     const payload: LicensePayload = JSON.parse(payloadJson);
 
-    if (!payload.tier || !payload.sub || !payload.issuedAt) {
+    if (
+      !payload.sub ||
+      (payload.tier !== 'pro_lifetime' && payload.tier !== 'coach_annual') ||
+      !payload.issuedAt ||
+      !Array.isArray(payload.features)
+    ) {
       return {
         isValid: false,
         tier: 'free',
-        message: 'Invalid license payload structure.'
+        message: 'Invalid license payload structure.',
       };
     }
 
-    // Import verification key into Web Crypto
-    const keyData = hexToBytes(LICENSE_VERIFICATION_KEY_HEX);
+    if (payload.expiresAt) {
+      const expiresMs = Date.parse(payload.expiresAt);
+      if (Number.isNaN(expiresMs) || expiresMs < Date.now()) {
+        return {
+          isValid: false,
+          tier: 'free',
+          message: 'This license token has expired.',
+        };
+      }
+    }
+
     const subtle = getSubtleCrypto();
-    const cryptoKey = await subtle.importKey(
-      'raw',
-      keyData as any,
-      { name: 'HMAC', hash: 'SHA-256' },
+    const publicKey = await subtle.importKey(
+      'spki',
+      toArrayBuffer(hexToBytes(spkiHex)),
+      { name: 'Ed25519' },
       false,
       ['verify']
     );
 
     const encoder = new TextEncoder();
-    const dataToVerify = encoder.encode(payloadB64);
-    const signatureBytes = hexToBytes(signatureHex);
+    const dataToVerify = toArrayBuffer(encoder.encode(payloadB64));
+    const signatureBytes = toArrayBuffer(hexToBytes(signatureHex));
 
-    const isSignatureValid = await subtle.verify(
-      'HMAC',
-      cryptoKey,
-      signatureBytes as any,
-      dataToVerify
-    );
+    const isSignatureValid = await subtle.verify({ name: 'Ed25519' }, publicKey, signatureBytes, dataToVerify);
 
     if (!isSignatureValid) {
       return {
         isValid: false,
         tier: 'free',
-        message: 'Cryptographic signature verification failed. Untrusted or forged license.'
+        message: 'Ed25519 signature verification failed. Untrusted or forged license.',
       };
     }
 
@@ -119,80 +145,61 @@ export async function verifyLicenseKey(licenseToken: string): Promise<LicenseVal
       isValid: true,
       tier: payload.tier,
       payload,
-      message: `Verified: ${payload.tier === 'pro_lifetime' ? 'Lifetime Pro Pass' : 'Coach Institutional'} active for ${payload.sub}.`
+      message: `Verified: ${payload.tier === 'pro_lifetime' ? 'Lifetime Pro Pass' : 'Coach Institutional'} active for ${payload.sub}.`,
     };
   } catch (err: any) {
     return {
       isValid: false,
       tier: 'free',
-      message: `License validation error: ${err.message || 'Malformed token'}`
+      message: `License validation error: ${err?.message || 'Malformed token'}`,
     };
   }
 }
 
-// Helper to generate a signed token (used for generating valid test/official tokens)
-export async function generateSignedLicenseToken(payload: LicensePayload): Promise<string> {
-  const payloadJson = JSON.stringify(payload);
-  const payloadB64 = base64UrlEncode(payloadJson);
-
-  const keyData = hexToBytes(LICENSE_VERIFICATION_KEY_HEX);
-  const subtle = getSubtleCrypto();
-  const cryptoKey = await subtle.importKey(
-    'raw',
-    keyData as any,
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-
-  const encoder = new TextEncoder();
-  const signatureBuffer = await subtle.sign(
-    'HMAC',
-    cryptoKey,
-    encoder.encode(payloadB64)
-  );
-
-  const signatureArray = Array.from(new Uint8Array(signatureBuffer));
-  const signatureHex = signatureArray.map(b => b.toString(16).padStart(2, '0')).join('');
-
-  return `${payloadB64}.${signatureHex}`;
-}
-
-// Pre-generated legitimate test license tokens for testing:
-// Token 1: Lifetime Pro for demo@friday.dev
-// Payload: {"sub":"demo@friday.dev","tier":"pro_lifetime","issuedAt":"2026-11-16T00:00:00Z","features":["all_templates","multi_persona","bulk_scorer"]}
-export const OFFICIAL_DEMO_PRO_LICENSE = 
-  'eyJzdWIiOiJkZW1vQGZyaWRheS5kZXYiLCJ0aWVyIjoicHJvX2xpZmV0aW1lIiwiaXNzdWVkQXQiOiIyMDI2LTExLTE2VDAwOjAwOjAwWiIsImZlYXR1cmVzIjpbImFsbF90ZW1wbGF0ZXMiLCJtdWx0aV9wZXJzb25hIiwiYnVsa19zY29yZXIiXX0.9678274182b1b01cf601f0ad9dbf8fc2a71f998a0bf27935a37f9e224f82c58d';
-
-// Configurable checkout URLs (Polar.sh / Dodo Payments)
+// Configurable checkout URLs (env-driven; no live keys or fake URLs hardcoded)
+// NOTE: Polar.sh / Dodo Payments are for DIGITAL software licenses only.
+// Earn-First human-reviewed service packs must be billed via direct UPI / invoice / Skydo.
 export const PAYMENT_LINKS = {
-  polarProPass: 'https://polar.sh/checkout/friday-pro-pass',
-  polarCreditPack: 'https://polar.sh/checkout/friday-150-credits',
-  dodoProPassIndia: 'https://dodopayments.com/buy/friday-pro-inr',
-  dodoManualPack: 'https://dodopayments.com/buy/friday-pilot-pack'
+  polarProPass: import.meta.env.VITE_POLAR_PRO_URL || '',
+  polarCreditPack: import.meta.env.VITE_POLAR_CREDITS_URL || '',
+  dodoProPassIndia: import.meta.env.VITE_DODO_PRO_IN_URL || '',
 };
 
-export function triggerProCheckout(provider: 'polar' | 'dodo' = 'polar'): void {
+export function triggerProCheckout(provider: 'polar' | 'dodo' = 'polar'): boolean {
   const url = provider === 'dodo' ? PAYMENT_LINKS.dodoProPassIndia : PAYMENT_LINKS.polarProPass;
+  if (!url) return false;
   window.open(url, '_blank', 'noopener,noreferrer');
+  return true;
 }
 
-export function triggerCreditPackCheckout(): void {
+export function triggerCreditPackCheckout(): boolean {
+  if (!PAYMENT_LINKS.polarCreditPack) return false;
   window.open(PAYMENT_LINKS.polarCreditPack, '_blank', 'noopener,noreferrer');
+  return true;
 }
 
-// Unit economics calculation per PRD v3.0 §10.2
-export function calculateTokenCost(callsCount: number, model: 'flash-lite' | 'flash' = 'flash-lite'): {
+// Unit economics calculator (verified Dec 2026 rates: gemini-3.5-flash-lite $0.30/$2.50 per 1M tokens)
+// ~2,500 input tokens + ~1,200 output tokens per tailoring call => ~$0.00375/call
+export function calculateTokenCost(
+  callsCount: number,
+  model: 'gemini-3.5-flash-lite' | 'gemini-3.8-flash' | 'flash-lite' | 'flash' = 'gemini-3.5-flash-lite'
+): {
   estimatedCostUsd: number;
   grossMarginPct: number;
 } {
-  const costPerCall = model === 'flash-lite' ? 0.0014 : 0.0068;
+  const costPerCallMap: Record<string, number> = {
+    'gemini-3.5-flash-lite': 0.00375,
+    'gemini-3.8-flash': 0.00638,
+    'flash-lite': 0.0014, // legacy reference (gemini-2.5-flash-lite $0.10/$0.40)
+    flash: 0.0068,
+  };
+  const costPerCall = costPerCallMap[model] ?? 0.00375;
   const totalCost = Number((callsCount * costPerCall).toFixed(4));
   const revenueNet = 4.25; // $5 pack after MoR fees
   const margin = Math.round(((revenueNet - totalCost) / revenueNet) * 100);
 
   return {
     estimatedCostUsd: totalCost,
-    grossMarginPct: Math.max(0, margin)
+    grossMarginPct: Math.max(0, margin),
   };
 }

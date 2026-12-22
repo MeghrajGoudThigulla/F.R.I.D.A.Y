@@ -21,7 +21,7 @@ import type {
   JobPosting,
   MatchEvaluation
 } from '../types';
-import { sanitizeJobDescription } from '../services/security';
+import { sanitizeExternalUrl, sanitizeJobDescription } from '../services/security';
 import { evaluateMatch } from '../services/matching';
 
 interface JobMatchViewProps {
@@ -71,7 +71,7 @@ export const JobMatchView: React.FC<JobMatchViewProps> = ({
       location: inputLocation.trim(),
       workModel: inputWorkModel,
       source: inputSource,
-      sourceUrl: inputUrl.trim() || undefined,
+      sourceUrl: sanitizeExternalUrl(inputUrl),
       salaryText: inputSalary.trim() || undefined,
       rawDescription: inputRawJd,
       sanitizedDescription: scanResult.sanitizedText,

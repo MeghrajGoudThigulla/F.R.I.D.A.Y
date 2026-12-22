@@ -26,7 +26,8 @@ import type {
   BulletPointDraft
 } from '../types';
 import { generateTailoredDeliverables } from '../services/ai';
-import { evaluateSentenceAgainstFacts } from '../services/security';
+import { evaluateFullDocumentAgainstFacts, evaluateSentenceAgainstFacts } from '../services/security';
+import { detectAiSlop } from '../services/security/antiSlop';
 import {
   generateAtsPdf,
   generateAtsDocxBlob,
@@ -100,12 +101,27 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
       return b;
     });
 
-    const isFactGatePassed = !updatedBullets.some(b => b.reviewStatus === 'BLOCKED');
+    const fullDocEval = evaluateFullDocumentAgainstFacts(
+      {
+        headline: tailoredDoc.tailoredHeadline,
+        summary: tailoredDoc.tailoredSummary,
+        bullets: updatedBullets,
+        coverLetter: tailoredDoc.coverLetter,
+        outreachPitch: tailoredDoc.outreachPitch,
+        interviewTalkingPoints: tailoredDoc.interviewPrep.flatMap(q => [
+          q.talkingPoints.situation,
+          q.talkingPoints.task,
+          q.talkingPoints.action,
+          q.talkingPoints.result,
+        ]),
+      },
+      confirmedFacts
+    );
 
     await onSaveTailoredDoc({
       ...tailoredDoc,
       tailoredBullets: updatedBullets,
-      isFactGatePassed
+      isFactGatePassed: fullDocEval.isFactGatePassed
     });
 
     setEditingBulletId(null);
@@ -163,7 +179,17 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
     );
   }
 
-  const hasBlockedBullets = tailoredDoc?.tailoredBullets.some(b => b.reviewStatus === 'BLOCKED');
+  const slopReport = tailoredDoc
+    ? detectAiSlop(
+        [
+          tailoredDoc.tailoredHeadline,
+          tailoredDoc.tailoredSummary,
+          ...tailoredDoc.tailoredBullets.map(b => b.draft),
+          tailoredDoc.coverLetter,
+          tailoredDoc.outreachPitch,
+        ].join(' ')
+      )
+    : null;
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-12">
@@ -196,15 +222,25 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
           </div>
         </div>
 
-        {/* Fact Gate Status Warning */}
-        {hasBlockedBullets && (
+        {/* Fact Gate Status Warning (checks FULL document, not only bullets) */}
+        {tailoredDoc && !tailoredDoc.isFactGatePassed && (
           <div className="mt-4 p-3 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-300 text-xs flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
               <span>
-                <strong>Fact Gate Block:</strong> One or more drafted claims contain metrics, dates, or titles not verified in your evidence ledger. PDF/DOCX export is blocked until corrected.
+                <strong>Fact Gate Block:</strong> One or more drafted sections (headline, summary, bullets, cover letter, outreach, or STAR prep) contain claims, dates, or credentials not verified in your evidence ledger. PDF/DOCX export is blocked until resolved.
               </span>
             </div>
+          </div>
+        )}
+
+        {/* Anti-Slop Buzzword Warning */}
+        {slopReport && slopReport.flaggedBuzzwords.length > 0 && (
+          <div className="mt-4 p-3 rounded-xl bg-amber-950/40 border border-amber-800/70 text-amber-200 text-xs flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              <strong>Anti-Slop Score {slopReport.score}:</strong> Detected generic AI buzzwords [{slopReport.flaggedBuzzwords.join(', ')}]. Consider replacing with concrete facts.
+            </span>
           </div>
         )}
 
@@ -407,7 +443,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
                   <button
                     type="button"
                     onClick={handleExportPdf}
-                    disabled={hasBlockedBullets}
+                    disabled={!tailoredDoc.isFactGatePassed}
                     className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white text-xs font-bold transition shadow-lg shadow-cyan-600/20 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Download className="w-4 h-4" />
@@ -417,7 +453,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
                   <button
                     type="button"
                     onClick={handleExportDocx}
-                    disabled={hasBlockedBullets}
+                    disabled={!tailoredDoc.isFactGatePassed}
                     className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-800/60 text-xs font-bold transition disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Download className="w-4 h-4" />

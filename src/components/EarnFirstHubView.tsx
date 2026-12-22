@@ -15,7 +15,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import type { EarnFirstOrder } from '../types';
-import { PAYMENT_LINKS } from '../services/monetization';
+import { formatCurrencyAmount, groupRevenueByCurrency } from '../services/monetization/revenue';
 
 interface EarnFirstHubViewProps {
   orders: EarnFirstOrder[];
@@ -38,9 +38,8 @@ export const EarnFirstHubView: React.FC<EarnFirstHubViewProps> = ({
   const [currency, setCurrency] = useState('USD');
   const [notes, setNotes] = useState('');
 
-  const totalEarned = orders
-    .filter(o => o.status === 'payment_confirmed' || o.status === 'delivered')
-    .reduce((sum, o) => sum + o.price, 0);
+  const revenueByCurrency = groupRevenueByCurrency(orders);
+  const revenueEntries = Object.entries(revenueByCurrency);
 
   const deliveredCount = orders.filter(o => o.status === 'delivered').length;
 
@@ -92,15 +91,25 @@ export const EarnFirstHubView: React.FC<EarnFirstHubViewProps> = ({
               Earn-First Pilot Hub & Client Deliverables
             </h1>
             <p className="text-slate-300 text-sm mt-2 leading-relaxed">
-              <strong>Fastest Path to Cash ($0 Upfront Cost):</strong> Sell human-reviewed tailored packs ($9–$19) to pilot job seekers on LinkedIn, Reddit, or WhatsApp. F.R.I.D.A.Y does the heavy lifting (fact-checking & tailoring); you verify and deliver.
+              <strong>Fastest Path to Cash ($0 Upfront Cost):</strong> Sell human-reviewed tailored packs ($9–$19 / ₹499–₹999) to pilot job seekers in India SWE and US federal/healthcare markets. F.R.I.D.A.Y handles fact-checking and tailoring; you verify and deliver.
             </p>
           </div>
 
-          {/* Revenue Metric Cards */}
+          {/* Revenue Metric Cards (grouped strictly per currency) */}
           <div className="flex items-center gap-4">
-            <div className="p-4 rounded-xl bg-slate-950/80 border border-emerald-800/60 text-center min-w-[120px]">
-              <span className="text-[11px] text-slate-400 font-mono block">Total Revenue</span>
-              <span className="text-2xl font-black font-mono text-emerald-400">${totalEarned}</span>
+            <div className="p-4 rounded-xl bg-slate-950/80 border border-emerald-800/60 text-center min-w-[140px]">
+              <span className="text-[11px] text-slate-400 font-mono block">Revenue by Currency</span>
+              {revenueEntries.length === 0 ? (
+                <span className="text-2xl font-black font-mono text-emerald-400">$0</span>
+              ) : (
+                <div className="flex flex-col gap-0.5 mt-1">
+                  {revenueEntries.map(([code, total]) => (
+                    <span key={code} className="text-lg font-black font-mono text-emerald-400">
+                      {formatCurrencyAmount(total, code)}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="p-4 rounded-xl bg-slate-950/80 border border-cyan-800/60 text-center min-w-[120px]">
@@ -138,35 +147,15 @@ export const EarnFirstHubView: React.FC<EarnFirstHubViewProps> = ({
             <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/80 space-y-1">
               <span className="font-mono text-emerald-400 font-bold">Step 1: Offer the Pack</span>
               <p className="text-slate-300 leading-relaxed">
-                Post on LinkedIn or message active job seekers: <em className="text-cyan-300 font-normal">"I'm providing a tailored ATS-verified application pack (custom resume, cover letter & 5 interview questions with 100% verified facts) for $9."</em>
+                Offer a tailored ATS-verified application pack (custom resume, cover letter & 5 interview questions grounded strictly in real facts) for $9–$19 (US) or ₹499–₹999 (India).
               </p>
             </div>
 
             <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/80 space-y-1">
-              <span className="font-mono text-cyan-400 font-bold">Step 2: Collect Payment</span>
+              <span className="font-mono text-cyan-400 font-bold">Step 2: Collect Service Payment</span>
               <p className="text-slate-300 leading-relaxed">
-                Send your Polar, Dodo Payments, or direct UPI/Bank link. Customer payment arrives directly to your account with zero platform monthly fee.
+                Collect manual tailoring <strong>service</strong> fees directly via UPI, bank transfer, or export invoice (e.g., Skydo/Wise). Keep Polar.sh / Dodo Payments strictly for the <strong>digital</strong> F.R.I.D.A.Y Pro Pass license.
               </p>
-              <div className="pt-2 flex flex-col gap-1.5">
-                <a
-                  href={PAYMENT_LINKS.polarProPass}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-cyan-400 hover:underline flex items-center gap-1 font-mono text-[11px]"
-                >
-                  <span>Polar.sh Hosted Checkout</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-                <a
-                  href={PAYMENT_LINKS.dodoProPassIndia}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-cyan-400 hover:underline flex items-center gap-1 font-mono text-[11px]"
-                >
-                  <span>Dodo Payments Checkout</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
             </div>
 
             <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/80 space-y-1">
@@ -336,21 +325,18 @@ export const EarnFirstHubView: React.FC<EarnFirstHubViewProps> = ({
 
                   {/* Status Actions */}
                   <div className="flex items-center gap-2 shrink-0">
-                    {order.status !== 'delivered' ? (
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateStatus(order, 'delivered')}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-600/40 text-xs font-semibold transition"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Mark Delivered</span>
-                      </button>
-                    ) : (
-                      <span className="text-xs font-mono text-emerald-400 font-semibold flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Delivered</span>
-                      </span>
-                    )}
+                    <select
+                      aria-label={`Order status for ${order.clientName}`}
+                      value={order.status}
+                      onChange={e => handleUpdateStatus(order, e.target.value as EarnFirstOrder['status'])}
+                      className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 font-mono focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    >
+                      <option value="inquiry">Inquiry</option>
+                      <option value="payment_confirmed">Payment Confirmed</option>
+                      <option value="drafting">Drafting</option>
+                      <option value="reviewed">Reviewed</option>
+                      <option value="delivered">Delivered</option>
+                    </select>
 
                     <button
                       type="button"
