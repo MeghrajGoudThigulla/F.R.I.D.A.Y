@@ -2,7 +2,8 @@
 // Main Application Container
 import React, { useState, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, DEFAULT_AI_SETTINGS } from './db';
+import { backfillFactFingerprints, db, DEFAULT_AI_SETTINGS, saveSettingsSingleton } from './db';
+import { deduplicateFactsByFingerprint, withFactFingerprint } from './db/migrations';
 import { seedDemoDataIfEmpty } from './db/seed';
 import type {
   CandidateProfile,
@@ -28,42 +29,172 @@ export const App: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isProModalOpen, setIsProModalOpen] = useState(false);
 
-  // Initialize seed demo data if vault is empty
+  // Initialize seed demo data and backfill SHA-256 fact fingerprints after DB opens
   useEffect(() => {
-    seedDemoDataIfEmpty().catch(console.error);
+    seedDemoDataIfEmpty()
+      .then(() => backfillFactFingerprints())
+      .catch(console.error);
   }, []);
 
-  // Reactive Dexie Queries
-  const profiles = useLiveQuery(() => db.profiles.toArray(), []);
-  const facts = useLiveQuery(() => db.evidenceFacts.toArray(), []) || [];
+  // Reactive Dexie Queries (all candidate-owned data strictly scoped by active profileId)
+  const profiles = useLiveQuery(() => db.profiles.toArray(), []) || [];
+  const profile: CandidateProfile | null =
+    profiles.find(p => p.isActive) || (profiles.length > 0 ? profiles[0] : null);
+  const activeProfileId = profile?.id ?? null;
+
+  const facts =
+    useLiveQuery<EvidenceFact[]>(
+      () =>
+        activeProfileId
+          ? db.evidenceFacts.where('profileId').equals(activeProfileId).toArray()
+          : Promise.resolve<EvidenceFact[]>([]),
+      [activeProfileId]
+    ) || [];
   const jobs = useLiveQuery(() => db.jobPostings.toArray(), []) || [];
-  const applications = useLiveQuery(() => db.applications.toArray(), []) || [];
+  const applications =
+    useLiveQuery<ApplicationRecord[]>(
+      () =>
+        activeProfileId
+          ? db.applications.where('profileId').equals(activeProfileId).toArray()
+          : Promise.resolve<ApplicationRecord[]>([]),
+      [activeProfileId]
+    ) || [];
   const orders = useLiveQuery(() => db.earnFirstOrders.toArray(), []) || [];
   const settingsList = useLiveQuery(() => db.settings.toArray(), []);
 
-  const profile: CandidateProfile | null = profiles && profiles.length > 0 ? profiles[0] : null;
   const settings: AISettings = settingsList && settingsList.length > 0 ? settingsList[0] : DEFAULT_AI_SETTINGS;
 
   // Active Job selection
   const activeJob: JobPosting | null = jobs.find(j => j.id === activeJobId) || (jobs.length > 0 ? jobs[0] : null);
 
-  // Active Tailored Document query
-  const tailoredDocs = useLiveQuery<TailoredDocument[]>(
-    () => (activeJob ? db.tailoredDocuments.where('postingId').equals(activeJob.id).toArray() : Promise.resolve<TailoredDocument[]>([])),
-    [activeJob?.id]
-  ) || [];
+  // Active Tailored Document query scoped to both active job AND active persona
+  const tailoredDocs =
+    useLiveQuery<TailoredDocument[]>(
+      () =>
+        activeJob && activeProfileId
+          ? db.tailoredDocuments
+              .where('postingId')
+              .equals(activeJob.id)
+              .filter(doc => doc.profileId === activeProfileId)
+              .toArray()
+          : Promise.resolve<TailoredDocument[]>([]),
+      [activeJob?.id, activeProfileId]
+    ) || [];
   const activeTailoredDoc: TailoredDocument | null = tailoredDocs.length > 0 ? tailoredDocs[0] : null;
+
+  // Multi-persona handlers
+  const handleSwitchPersona = async (targetProfileId: string) => {
+    await db.transaction('rw', db.profiles, async () => {
+      const all = await db.profiles.toArray();
+      await db.profiles.bulkPut(
+        all.map(p => ({
+          ...p,
+          isActive: p.id === targetProfileId,
+        }))
+      );
+    });
+  };
+
+  const handleCreatePersona = async (label: string, cloneFromActive = false) => {
+    const cleanLabel = label.trim() || `Persona ${profiles.length + 1}`;
+    const now = new Date().toISOString();
+    const newId = `profile-${Date.now()}`;
+    const base: CandidateProfile =
+      cloneFromActive && profile
+        ? {
+            ...profile,
+            id: newId,
+            personaLabel: cleanLabel,
+            isActive: true,
+            createdAt: now,
+            updatedAt: now,
+          }
+        : {
+            id: newId,
+            personaLabel: cleanLabel,
+            isActive: true,
+            name: profile?.name || 'Candidate',
+            headline: cleanLabel,
+            contact: profile?.contact || { email: '' },
+            summary: '',
+            targetCluster: 'software_data',
+            yearsOfExperience: 0,
+            licensesAndCertifications: [],
+            workAuthorization: profile?.workAuthorization || 'Citizen / Right to Work',
+            createdAt: now,
+            updatedAt: now,
+          };
+
+    await db.transaction('rw', [db.profiles, db.evidenceFacts], async () => {
+      const existing = await db.profiles.toArray();
+      if (existing.length > 0) {
+        await db.profiles.bulkPut(existing.map(p => ({ ...p, isActive: false })));
+      }
+      await db.profiles.put(base);
+
+      if (cloneFromActive && profile) {
+        const sourceFacts = await db.evidenceFacts.where('profileId').equals(profile.id).toArray();
+        if (sourceFacts.length > 0) {
+          await db.evidenceFacts.bulkAdd(
+            sourceFacts.map((f, idx) => ({
+              ...f,
+              id: `fact-clone-${Date.now()}-${idx}`,
+              profileId: newId,
+              createdAt: now,
+              updatedAt: now,
+            }))
+          );
+        }
+      }
+    });
+  };
+
+  const handleDeletePersona = async (targetProfileId: string) => {
+    if (profiles.length <= 1) return;
+    await db.transaction(
+      'rw',
+      [
+        db.profiles,
+        db.evidenceFacts,
+        db.experienceEntries,
+        db.educationEntries,
+        db.credentialEntries,
+        db.projectEntries,
+        db.tailoredDocuments,
+        db.applications,
+        db.matchEvaluations,
+      ],
+      async () => {
+        await db.evidenceFacts.where('profileId').equals(targetProfileId).delete();
+        await db.experienceEntries.where('profileId').equals(targetProfileId).delete();
+        await db.educationEntries.where('profileId').equals(targetProfileId).delete();
+        await db.credentialEntries.where('profileId').equals(targetProfileId).delete();
+        await db.projectEntries.where('profileId').equals(targetProfileId).delete();
+        await db.tailoredDocuments.where('profileId').equals(targetProfileId).delete();
+        await db.applications.where('profileId').equals(targetProfileId).delete();
+        await db.matchEvaluations.where('profileId').equals(targetProfileId).delete();
+        await db.profiles.delete(targetProfileId);
+
+        const remaining = await db.profiles.toArray();
+        if (remaining.length > 0 && !remaining.some(p => p.isActive)) {
+          await db.profiles.put({ ...remaining[0], isActive: true });
+        }
+      }
+    );
+  };
 
   // Handlers for Profile & Facts
   const handleSaveProfile = async (updatedProfile: CandidateProfile) => {
     await db.profiles.put({
       ...updatedProfile,
+      isActive: updatedProfile.isActive ?? true,
       updatedAt: new Date().toISOString()
     });
   };
 
   const handleSaveFact = async (fact: EvidenceFact) => {
-    await db.evidenceFacts.put(fact);
+    const withFp = await withFactFingerprint(fact);
+    await db.evidenceFacts.put(withFp);
   };
 
   const handleDeleteFact = async (factId: string) => {
@@ -77,6 +208,8 @@ export const App: React.FC = () => {
     const profileId = profile?.id || `profile-${Date.now()}`;
     const baseProfile: CandidateProfile = {
       id: profileId,
+      personaLabel: profile?.personaLabel || 'Primary Persona',
+      isActive: true,
       name: parsedProfile.name || profile?.name || 'Candidate',
       headline: parsedProfile.headline || profile?.headline || 'Professional',
       contact: {
@@ -97,8 +230,11 @@ export const App: React.FC = () => {
 
     await db.profiles.put(baseProfile);
 
-    // Bulk add facts with unique IDs
-    const newFacts: EvidenceFact[] = parsedFacts.map((pf, idx) => ({
+    // Deduplicate incoming facts against existing facts for this persona via SHA-256 fingerprint
+    const existingFacts = await db.evidenceFacts.where('profileId').equals(profileId).toArray();
+    const { unique } = await deduplicateFactsByFingerprint(parsedFacts, existingFacts);
+
+    const newFacts: EvidenceFact[] = unique.map((pf, idx) => ({
       ...pf,
       id: `fact-imported-${Date.now()}-${idx}`,
       profileId,
@@ -122,9 +258,13 @@ export const App: React.FC = () => {
     await db.tailoredDocuments.put(doc);
   };
 
-  const handleMarkAsApplied = async (job: JobPosting, doc: TailoredDocument) => {
+  const handleMarkAsApplied = async (job: JobPosting, _doc: TailoredDocument) => {
     if (!profile) return;
-    const existing = await db.applications.where('postingId').equals(job.id).first();
+    const existing = await db.applications
+      .where('postingId')
+      .equals(job.id)
+      .filter(a => a.profileId === profile.id)
+      .first();
 
     const appRecord: ApplicationRecord = {
       id: existing?.id || `app-${job.id}-${Date.now()}`,
@@ -172,10 +312,9 @@ export const App: React.FC = () => {
     await db.earnFirstOrders.delete(orderId);
   };
 
-  // Handlers for Settings
+  // Handlers for Settings (atomic singleton write keyed by id='singleton')
   const handleSaveSettings = async (newSettings: AISettings) => {
-    await db.settings.clear();
-    await db.settings.add(newSettings);
+    await saveSettingsSingleton(newSettings);
   };
 
   const handleRefreshData = async () => {
@@ -189,6 +328,9 @@ export const App: React.FC = () => {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         settings={settings}
+        profiles={profiles}
+        activeProfile={profile}
+        onSwitchPersona={handleSwitchPersona}
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenProModal={() => setIsProModalOpen(true)}
       />
@@ -198,11 +340,15 @@ export const App: React.FC = () => {
         {activeTab === 'profile' && (
           <ProfileView
             profile={profile}
+            profiles={profiles}
             facts={facts}
             onSaveProfile={handleSaveProfile}
             onSaveFact={handleSaveFact}
             onDeleteFact={handleDeleteFact}
             onImportParsedData={handleImportParsedData}
+            onSwitchPersona={handleSwitchPersona}
+            onCreatePersona={handleCreatePersona}
+            onDeletePersona={handleDeletePersona}
           />
         )}
 

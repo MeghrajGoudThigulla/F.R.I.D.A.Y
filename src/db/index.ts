@@ -6,25 +6,36 @@ import type {
   AISettings,
   ApplicationRecord,
   CandidateProfile,
+  CredentialEntry,
   EarnFirstOrder,
+  EducationEntry,
   EvidenceFact,
+  ExperienceEntry,
   JobPosting,
   MatchEvaluation,
+  ProjectEntry,
   TailoredDocument,
+  VaultMeta,
 } from '../types';
+import { SETTINGS_SINGLETON_ID, VAULT_SCHEMA_VERSION, computeFactFingerprint } from './migrations';
 
 export class FridayDatabase extends Dexie {
   profiles!: Table<CandidateProfile, string>;
   evidenceFacts!: Table<EvidenceFact, string>;
+  experienceEntries!: Table<ExperienceEntry, string>;
+  educationEntries!: Table<EducationEntry, string>;
+  credentialEntries!: Table<CredentialEntry, string>;
+  projectEntries!: Table<ProjectEntry, string>;
   jobPostings!: Table<JobPosting, string>;
   matchEvaluations!: Table<MatchEvaluation, string>;
   tailoredDocuments!: Table<TailoredDocument, string>;
   applications!: Table<ApplicationRecord, string>;
   settings!: Table<AISettings, string>;
+  vaultMeta!: Table<VaultMeta, string>;
   earnFirstOrders!: Table<EarnFirstOrder, string>;
 
-  constructor() {
-    super('FridayCareerCopilotDB');
+  constructor(name = 'FridayCareerCopilotDB') {
+    super(name);
     this.version(1).stores({
       profiles: 'id, targetCluster, createdAt',
       evidenceFacts: 'id, profileId, kind, reviewState',
@@ -35,6 +46,64 @@ export class FridayDatabase extends Dexie {
       settings: 'tier',
       earnFirstOrders: 'id, clientEmail, status, packageType, createdAt',
     });
+
+    // Safe IndexedDB keyPath migration for `settings` (`tier` -> `id: 'singleton'`):
+    // v2 copies existing settings into `settingsTmp`, creates Phase 1 canonical tables,
+    // marks the first profile active, and initializes vaultMeta.
+    this.version(2)
+      .stores({
+        profiles: 'id, targetCluster, isActive, createdAt',
+        evidenceFacts: 'id, profileId, kind, reviewState, fingerprint',
+        experienceEntries: 'id, profileId, startDate, cluster',
+        educationEntries: 'id, profileId, graduationDate',
+        credentialEntries: 'id, profileId, status, expiresAt',
+        projectEntries: 'id, profileId',
+        settingsTmp: 'id',
+        vaultMeta: 'id',
+      })
+      .upgrade(async tx => {
+        const legacySettings = await tx.table('settings').toArray();
+        if (legacySettings.length > 0) {
+          const first = legacySettings[0] as AISettings;
+          await tx.table('settingsTmp').put({ ...first, id: SETTINGS_SINGLETON_ID });
+        }
+
+        const profilesTable = tx.table('profiles');
+        const allProfiles = (await profilesTable.toArray()) as CandidateProfile[];
+        if (allProfiles.length > 0 && !allProfiles.some(p => p.isActive)) {
+          const firstProfile = allProfiles[0];
+          await profilesTable.put({
+            ...firstProfile,
+            isActive: true,
+            personaLabel: firstProfile.personaLabel || 'Primary Persona',
+          });
+        }
+
+        await tx.table('vaultMeta').put({
+          id: SETTINGS_SINGLETON_ID,
+          schemaVersion: VAULT_SCHEMA_VERSION,
+        });
+      });
+
+    // v3 drops legacy `tier`-keyed settings store; v4 recreates it keyed by `id`; v5 drops temp store.
+    this.version(3).stores({
+      settings: null,
+    });
+
+    this.version(4)
+      .stores({
+        settings: 'id',
+      })
+      .upgrade(async tx => {
+        const copied = await tx.table('settingsTmp').toArray();
+        for (const row of copied) {
+          await tx.table('settings').put({ ...row, id: SETTINGS_SINGLETON_ID });
+        }
+      });
+
+    this.version(5).stores({
+      settingsTmp: null,
+    });
   }
 }
 
@@ -42,20 +111,47 @@ export const db = new FridayDatabase();
 
 // Default initial settings
 export const DEFAULT_AI_SETTINGS: AISettings = {
+  id: SETTINGS_SINGLETON_ID,
   tier: 'tier1_local',
   selectedGeminiModel: 'gemini-3.5-flash-lite',
   creditBalance: 0,
   isProUnlocked: false,
 };
 
-// Database helper: ensure default settings exist
+// Database helper: ensure default settings exist (singleton keyed by id='singleton')
 export async function getOrInitSettings(): Promise<AISettings> {
-  const existing = await db.settings.toCollection().first();
+  const existing = await db.settings.get(SETTINGS_SINGLETON_ID);
   if (existing) {
     return existing;
   }
-  await db.settings.add(DEFAULT_AI_SETTINGS);
+  const first = await db.settings.toCollection().first();
+  if (first) {
+    const normalized: AISettings = { ...first, id: SETTINGS_SINGLETON_ID };
+    await db.settings.put(normalized);
+    return normalized;
+  }
+  await db.settings.put(DEFAULT_AI_SETTINGS);
   return DEFAULT_AI_SETTINGS;
+}
+
+export async function saveSettingsSingleton(newSettings: AISettings): Promise<void> {
+  await db.settings.put({ ...newSettings, id: SETTINGS_SINGLETON_ID });
+}
+
+// Backfill SHA-256 deduplication fingerprints outside IndexedDB upgrade transactions
+// (Web Crypto promises cannot safely be awaited inside an IDB upgrade transaction).
+export async function backfillFactFingerprints(): Promise<number> {
+  const facts = await db.evidenceFacts.toArray();
+  const missing = facts.filter(f => !f.fingerprint);
+  if (missing.length === 0) return 0;
+
+  const updated: EvidenceFact[] = [];
+  for (const fact of missing) {
+    const fingerprint = await computeFactFingerprint(fact.statement, fact.sourceLocator);
+    updated.push({ ...fact, fingerprint });
+  }
+  await db.evidenceFacts.bulkPut(updated);
+  return updated.length;
 }
 
 function getWebCrypto(): Crypto {
@@ -98,11 +194,16 @@ const BackupPayloadSchema = z.object({
   exportedAt: z.string(),
   profiles: z.array(z.object({ id: z.string() }).passthrough()).optional(),
   evidenceFacts: z.array(z.object({ id: z.string(), profileId: z.string() }).passthrough()).optional(),
+  experienceEntries: z.array(z.object({ id: z.string(), profileId: z.string() }).passthrough()).optional(),
+  educationEntries: z.array(z.object({ id: z.string(), profileId: z.string() }).passthrough()).optional(),
+  credentialEntries: z.array(z.object({ id: z.string(), profileId: z.string() }).passthrough()).optional(),
+  projectEntries: z.array(z.object({ id: z.string(), profileId: z.string() }).passthrough()).optional(),
   jobPostings: z.array(z.object({ id: z.string() }).passthrough()).optional(),
   matchEvaluations: z.array(z.object({ id: z.string() }).passthrough()).optional(),
   tailoredDocuments: z.array(z.object({ id: z.string() }).passthrough()).optional(),
   applications: z.array(z.object({ id: z.string() }).passthrough()).optional(),
   earnFirstOrders: z.array(z.object({ id: z.string() }).passthrough()).optional(),
+  vaultMeta: z.array(z.object({ id: z.string() }).passthrough()).optional(),
 });
 
 // OWASP 2025/2026 PBKDF2-HMAC-SHA256 recommended iterations
@@ -117,16 +218,22 @@ export async function exportEncryptedBackup(passphrase: string): Promise<string>
     throw new Error(strength.error);
   }
 
+  const exportedAt = new Date().toISOString();
   const allData = {
     schemaVersion: '2.0.0',
-    exportedAt: new Date().toISOString(),
+    exportedAt,
     profiles: await db.profiles.toArray(),
     evidenceFacts: await db.evidenceFacts.toArray(),
+    experienceEntries: await db.experienceEntries.toArray(),
+    educationEntries: await db.educationEntries.toArray(),
+    credentialEntries: await db.credentialEntries.toArray(),
+    projectEntries: await db.projectEntries.toArray(),
     jobPostings: await db.jobPostings.toArray(),
     matchEvaluations: await db.matchEvaluations.toArray(),
     tailoredDocuments: await db.tailoredDocuments.toArray(),
     applications: await db.applications.toArray(),
     earnFirstOrders: await db.earnFirstOrders.toArray(),
+    vaultMeta: await db.vaultMeta.toArray(),
   };
 
   const jsonString = JSON.stringify(allData);
@@ -253,15 +360,32 @@ export async function importAndRestoreBackup(
       [
         db.profiles,
         db.evidenceFacts,
+        db.experienceEntries,
+        db.educationEntries,
+        db.credentialEntries,
+        db.projectEntries,
         db.jobPostings,
         db.matchEvaluations,
         db.tailoredDocuments,
         db.applications,
         db.earnFirstOrders,
+        db.vaultMeta,
       ],
       async () => {
         if (data.profiles?.length) await db.profiles.bulkPut(data.profiles as unknown as CandidateProfile[]);
         if (data.evidenceFacts?.length) await db.evidenceFacts.bulkPut(data.evidenceFacts as unknown as EvidenceFact[]);
+        if (data.experienceEntries?.length) {
+          await db.experienceEntries.bulkPut(data.experienceEntries as unknown as ExperienceEntry[]);
+        }
+        if (data.educationEntries?.length) {
+          await db.educationEntries.bulkPut(data.educationEntries as unknown as EducationEntry[]);
+        }
+        if (data.credentialEntries?.length) {
+          await db.credentialEntries.bulkPut(data.credentialEntries as unknown as CredentialEntry[]);
+        }
+        if (data.projectEntries?.length) {
+          await db.projectEntries.bulkPut(data.projectEntries as unknown as ProjectEntry[]);
+        }
         if (data.jobPostings?.length) await db.jobPostings.bulkPut(data.jobPostings as unknown as JobPosting[]);
         if (data.matchEvaluations?.length) {
           await db.matchEvaluations.bulkPut(data.matchEvaluations as unknown as MatchEvaluation[]);
@@ -272,6 +396,9 @@ export async function importAndRestoreBackup(
         if (data.applications?.length) await db.applications.bulkPut(data.applications as unknown as ApplicationRecord[]);
         if (data.earnFirstOrders?.length) {
           await db.earnFirstOrders.bulkPut(data.earnFirstOrders as unknown as EarnFirstOrder[]);
+        }
+        if (data.vaultMeta?.length) {
+          await db.vaultMeta.bulkPut(data.vaultMeta as unknown as VaultMeta[]);
         }
       }
     );
@@ -287,11 +414,16 @@ export async function clearAllLocalVault(options?: { includeSettings?: boolean }
   const tables = [
     db.profiles,
     db.evidenceFacts,
+    db.experienceEntries,
+    db.educationEntries,
+    db.credentialEntries,
+    db.projectEntries,
     db.jobPostings,
     db.matchEvaluations,
     db.tailoredDocuments,
     db.applications,
     db.earnFirstOrders,
+    db.vaultMeta,
     ...(options?.includeSettings ? [db.settings] : []),
   ];
 

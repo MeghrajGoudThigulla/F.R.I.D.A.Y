@@ -54,6 +54,7 @@ describe('Encrypted Vault Backup / Restore / Wipe Round-Trip', () => {
       updatedAt: '2026-12-01T00:00:00Z',
     });
     await db.settings.add({
+      id: 'singleton',
       tier: 'tier2_byok',
       geminiApiKey: 'test-placeholder-not-real',
       selectedGeminiModel: 'gemini-3.5-flash-lite',

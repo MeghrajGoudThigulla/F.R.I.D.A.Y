@@ -13,7 +13,9 @@ import {
   AlertCircle,
   HelpCircle,
   Sparkles,
-  Info
+  Info,
+  Copy,
+  Users
 } from 'lucide-react';
 import type { CandidateProfile, EvidenceFact, CareerClusterId, ReviewState } from '../types';
 import { CAREER_CLUSTERS } from '../services/taxonomy';
@@ -22,20 +24,28 @@ import { VoiceIntakeModal } from './VoiceIntakeModal';
 
 interface ProfileViewProps {
   profile: CandidateProfile | null;
+  profiles?: CandidateProfile[];
   facts: EvidenceFact[];
   onSaveProfile: (profile: CandidateProfile) => Promise<void>;
   onSaveFact: (fact: EvidenceFact) => Promise<void>;
   onDeleteFact: (factId: string) => Promise<void>;
   onImportParsedData: (profile: Partial<CandidateProfile>, facts: Omit<EvidenceFact, 'id' | 'profileId' | 'createdAt' | 'updatedAt'>[]) => Promise<void>;
+  onSwitchPersona?: (profileId: string) => Promise<void>;
+  onCreatePersona?: (label: string, cloneFromActive?: boolean) => Promise<void>;
+  onDeletePersona?: (profileId: string) => Promise<void>;
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
   profile,
+  profiles = [],
   facts,
   onSaveProfile,
   onSaveFact,
   onDeleteFact,
-  onImportParsedData
+  onImportParsedData,
+  onSwitchPersona,
+  onCreatePersona,
+  onDeletePersona
 }) => {
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
@@ -45,6 +55,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [newFactStatement, setNewFactStatement] = useState('');
   const [newFactKind, setNewFactKind] = useState<EvidenceFact['kind']>('achievement');
   const [filterState, setFilterState] = useState<'ALL' | ReviewState>('ALL');
+  const [newPersonaLabel, setNewPersonaLabel] = useState('');
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -221,6 +232,75 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 Local-Only
               </span>
             </div>
+
+            {/* Multi-Persona Switcher */}
+            {onSwitchPersona && onCreatePersona && onDeletePersona && (
+              <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="profile-persona-select" className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Career Personas ({profiles.length})</span>
+                  </label>
+                  {profiles.length > 1 && profile && (
+                    <button
+                      type="button"
+                      onClick={() => onDeletePersona(profile.id)}
+                      className="text-[11px] text-rose-400 hover:text-rose-300 flex items-center gap-1"
+                      title="Delete active persona"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Delete</span>
+                    </button>
+                  )}
+                </div>
+                <select
+                  id="profile-persona-select"
+                  value={profile.id}
+                  onChange={e => onSwitchPersona(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-cyan-300 font-mono focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                >
+                  {profiles.map(p => (
+                    <option key={p.id} value={p.id}>
+                      {p.personaLabel || p.name} ({CAREER_CLUSTERS[p.targetCluster]?.name || p.targetCluster})
+                    </option>
+                  ))}
+                </select>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    placeholder="New persona label..."
+                    value={newPersonaLabel}
+                    onChange={e => setNewPersonaLabel(e.target.value)}
+                    aria-label="New persona label"
+                    className="flex-1 min-w-0 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onCreatePersona(newPersonaLabel, false);
+                      setNewPersonaLabel('');
+                    }}
+                    className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold flex items-center gap-1 shrink-0"
+                    title="Create blank persona"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>New</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onCreatePersona(newPersonaLabel || `${profile.personaLabel || profile.name} Copy`, true);
+                      setNewPersonaLabel('');
+                    }}
+                    className="px-2 py-1 rounded-lg bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-800/60 text-[11px] font-semibold flex items-center gap-1 shrink-0"
+                    title="Clone active persona"
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>Clone</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Career Cluster Selector */}
             <div>

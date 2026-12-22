@@ -12,7 +12,7 @@ import {
   Lock,
   ExternalLink
 } from 'lucide-react';
-import type { AISettings } from '../types';
+import type { AISettings, CandidateProfile } from '../types';
 
 export type ActiveTab = 'profile' | 'match' | 'tailor' | 'crm' | 'earnFirst';
 
@@ -20,6 +20,9 @@ interface NavbarProps {
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
   settings: AISettings;
+  profiles?: CandidateProfile[];
+  activeProfile?: CandidateProfile | null;
+  onSwitchPersona?: (profileId: string) => Promise<void>;
   onOpenSettings: () => void;
   onOpenProModal: () => void;
 }
@@ -28,6 +31,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   activeTab,
   setActiveTab,
   settings,
+  profiles = [],
+  activeProfile = null,
+  onSwitchPersona,
   onOpenSettings,
   onOpenProModal
 }) => {
@@ -45,7 +51,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 F.R.I.D.A.Y
               </span>
               <span className="text-[10px] uppercase font-mono tracking-widest px-1.5 py-0.5 rounded bg-cyan-950/80 text-cyan-400 border border-cyan-800/60">
-                v4.0 PRO
+                {settings.isProUnlocked ? 'v4.0 PRO' : 'v4.0 FREE'}
               </span>
             </div>
             <p className="text-[11px] text-slate-400 tracking-tight flex items-center gap-1">
@@ -128,6 +134,28 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Right Action Controls */}
         <div className="flex items-center gap-2.5">
+          {/* Active Persona Switcher */}
+          {profiles.length > 1 && onSwitchPersona && (
+            <label htmlFor="navbar-persona-select" className="sr-only">
+              Active Persona
+            </label>
+          )}
+          {profiles.length > 1 && onSwitchPersona && (
+            <select
+              id="navbar-persona-select"
+              value={activeProfile?.id ?? ''}
+              onChange={e => onSwitchPersona(e.target.value)}
+              className="hidden lg:block max-w-[150px] truncate bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-[11px] font-mono text-cyan-300 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+              title="Switch active career persona"
+            >
+              {profiles.map(p => (
+                <option key={p.id} value={p.id}>
+                  {p.personaLabel || p.name}
+                </option>
+              ))}
+            </select>
+          )}
+
           {/* AI Tier Indicator */}
           <div className="hidden sm:flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-slate-300">
             <span className={`w-2 h-2 rounded-full ${
