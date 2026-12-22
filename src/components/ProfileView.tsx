@@ -19,7 +19,10 @@ import {
 } from 'lucide-react';
 import type { CandidateProfile, EvidenceFact, CareerClusterId, ReviewState } from '../types';
 import { CAREER_CLUSTERS } from '../services/taxonomy';
-import { parsePdfFile, parseDocxFile } from '../services/parser';
+import { parsePdfFile, parseDocxFile, parseImageFile } from '../services/parser';
+import { isSupportedImageFile } from '../services/parser/ocrEngine';
+import { computeImportDiff, type ImportDiffReport } from '../services/parser/importDiff';
+import { ImportDiffModal } from './ImportDiffModal';
 import { VoiceIntakeModal } from './VoiceIntakeModal';
 
 interface ProfileViewProps {
@@ -56,6 +59,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [newFactKind, setNewFactKind] = useState<EvidenceFact['kind']>('achievement');
   const [filterState, setFilterState] = useState<'ALL' | ReviewState>('ALL');
   const [newPersonaLabel, setNewPersonaLabel] = useState('');
+  const [pendingImport, setPendingImport] = useState<{
+    fileName: string;
+    warnings: string[];
+    incomingProfile: Partial<CandidateProfile>;
+    diff: ImportDiffReport;
+  } | null>(null);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -65,18 +74,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setParseError('');
 
     try {
-      if (file.name.endsWith('.pdf')) {
-        const res = await parsePdfFile(file);
-        if (res.isScannedOrImagePdf) {
-          setParseError('Warning: This PDF contains very little text. It may be a scanned image. Verified manual review is recommended.');
-        }
-        await onImportParsedData(res.extractedProfile, res.extractedFacts);
-      } else if (file.name.endsWith('.docx')) {
-        const res = await parseDocxFile(file);
-        await onImportParsedData(res.extractedProfile, res.extractedFacts);
+      let res = null;
+      const lowerName = file.name.toLowerCase();
+      if (lowerName.endsWith('.pdf')) {
+        res = await parsePdfFile(file);
+      } else if (lowerName.endsWith('.docx')) {
+        res = await parseDocxFile(file);
+      } else if (isSupportedImageFile(file)) {
+        res = await parseImageFile(file);
       } else {
-        setParseError('Unsupported file type. Please upload a PDF or DOCX resume.');
+        setParseError('Unsupported file type. Please upload a PDF, DOCX, PNG, JPG, or WEBP file.');
+        return;
       }
+
+      if (res.warnings.length > 0) {
+        setParseError(res.warnings.join(' | '));
+      }
+      const diff = await computeImportDiff(profile, facts, res.extractedProfile, res.extractedFacts);
+      setPendingImport({
+        fileName: file.name,
+        warnings: res.warnings,
+        incomingProfile: res.extractedProfile,
+        diff,
+      });
     } catch (err: any) {
       setParseError(`File parsing failed: ${err.message || 'Unknown error'}`);
     } finally {
@@ -189,10 +209,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {/* File Upload Button */}
             <label className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 text-cyan-300 border border-cyan-800/60 text-xs font-semibold cursor-pointer transition shadow-md hover:border-cyan-500">
               <Upload className="w-4 h-4 text-cyan-400" />
-              <span>{isParsing ? 'Parsing Document...' : 'Import Resume (PDF/DOCX)'}</span>
+              <span>{isParsing ? 'Parsing Document...' : 'Import Resume / Image'}</span>
               <input
                 type="file"
-                accept=".pdf,.docx"
+                accept=".pdf,.docx,.png,.jpg,.jpeg,.webp"
                 onChange={handleFileUpload}
                 disabled={isParsing}
                 className="hidden"
@@ -649,6 +669,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Approval-First Import Diff Modal */}
+      <ImportDiffModal
+        isOpen={pendingImport !== null}
+        fileName={pendingImport?.fileName ?? ''}
+        warnings={pendingImport?.warnings ?? []}
+        diff={pendingImport?.diff ?? null}
+        incomingProfile={pendingImport?.incomingProfile ?? {}}
+        onCancel={() => setPendingImport(null)}
+        onApprove={async (selectedPatch, selectedFacts) => {
+          await onImportParsedData(selectedPatch, selectedFacts);
+          setPendingImport(null);
+        }}
+      />
 
       {/* Voice Intake Modal */}
       <VoiceIntakeModal
