@@ -22,6 +22,7 @@ import {
   validatePassphraseStrength
 } from '../db';
 import { triggerProCheckout, verifyLicenseKey } from '../services/monetization';
+import { normalizeGeminiModelId } from '../services/ai';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -40,7 +41,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [tier, setTier] = useState<AISettings['tier']>(settings.tier);
   const [geminiKey, setGeminiKey] = useState(settings.geminiApiKey || '');
-  const [selectedModel, setSelectedModel] = useState(settings.selectedGeminiModel || 'gemini-3.5-flash-lite');
+  const [selectedModel, setSelectedModel] = useState(normalizeGeminiModelId(settings.selectedGeminiModel));
   const [licenseInput, setLicenseInput] = useState('');
   const [licenseMsg, setLicenseMsg] = useState<{ text: string; isError: boolean } | null>(null);
 
@@ -56,7 +57,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       ...settings,
       tier,
       geminiApiKey: geminiKey.trim(),
-      selectedGeminiModel: selectedModel
+      selectedGeminiModel: normalizeGeminiModelId(selectedModel)
     });
     setLicenseMsg({ text: 'AI Settings saved successfully.', isError: false });
   };

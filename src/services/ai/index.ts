@@ -6,11 +6,28 @@ import type {
   BulletPointDraft,
   CandidateProfile,
   EvidenceFact,
+  GeminiModelId,
   JobPosting,
   StarInterviewQuestion,
   TailoredDocument,
 } from '../../types';
 import { evaluateFullDocumentAgainstFacts, evaluateSentenceAgainstFacts } from '../security';
+
+export const DEFAULT_GEMINI_MODEL: GeminiModelId = 'gemini-3.5-flash-lite';
+
+const SUPPORTED_GEMINI_MODELS: ReadonlySet<string> = new Set<GeminiModelId>([
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-helium',
+  'gemini-2.5-flash-lite',
+]);
+
+export function normalizeGeminiModelId(model?: string): GeminiModelId {
+  if (model && SUPPORTED_GEMINI_MODELS.has(model)) {
+    return model as GeminiModelId;
+  }
+  return DEFAULT_GEMINI_MODEL;
+}
 
 export interface GenerationResult {
   document: TailoredDocument;
@@ -139,12 +156,19 @@ function generateDeterministicTier1(
 
   const tailoredSummary = `${profile.summary} Bringing ${profile.yearsOfExperience}+ years of verifiable experience. Targeting the ${jobTitle} position at ${company}. ${candidateCreds} Focused on operational outcomes and evidence-backed execution.`;
 
+  const profileContext = {
+    contactPhone: profile.contact.phone,
+    yearsOfExperience: profile.yearsOfExperience,
+    licensesAndCertifications: profile.licensesAndCertifications,
+  };
+
+  // 3. Evidence-Grounded Bullet Points derived strictly from confirmed facts
   const achievementFacts = confirmedFacts.filter(f => f.kind === 'achievement' || f.kind === 'employment');
   const bulletsSource = achievementFacts.length > 0 ? achievementFacts : confirmedFacts;
 
   const tailoredBullets: BulletPointDraft[] = bulletsSource.slice(0, 5).map((fact, index) => {
     const draftText = `Delivered verified impact: ${fact.statement} (Aligned with ${jobTitle} objectives at ${company}).`;
-    const check = evaluateSentenceAgainstFacts(draftText, confirmedFacts);
+    const check = evaluateSentenceAgainstFacts(draftText, confirmedFacts, profileContext);
 
     return {
       id: `bullet-${index}-${Date.now()}`,
@@ -158,7 +182,7 @@ function generateDeterministicTier1(
 
   if (tailoredBullets.length === 0) {
     const fallbackText = `${profile.headline} with ${profile.yearsOfExperience} years of experience.`;
-    const check = evaluateSentenceAgainstFacts(fallbackText, confirmedFacts);
+    const check = evaluateSentenceAgainstFacts(fallbackText, confirmedFacts, profileContext);
     tailoredBullets.push({
       id: `bullet-fallback-${Date.now()}`,
       draft: fallbackText,
@@ -219,6 +243,7 @@ ${profile.contact.email} ${profile.contact.phone ? `| ${profile.contact.phone}` 
 
   const templateId = resolveTemplateId(profile.targetCluster);
 
+  // Evaluate the ENTIRE document against the Fact Gate
   const fullDocEvaluation = evaluateFullDocumentAgainstFacts(
     {
       headline: tailoredHeadline,
@@ -233,7 +258,8 @@ ${profile.contact.email} ${profile.contact.phone ? `| ${profile.contact.phone}` 
         q.talkingPoints.result,
       ]),
     },
-    confirmedFacts
+    confirmedFacts,
+    profileContext
   );
 
   return {
@@ -265,7 +291,7 @@ async function generateWithGeminiBYOK(
   const apiKey = settings.geminiApiKey?.trim();
   if (!apiKey) throw new Error('Gemini API key is required');
 
-  const model = settings.selectedGeminiModel || 'gemini-3.5-flash-lite';
+  const model = normalizeGeminiModelId(settings.selectedGeminiModel);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
   const systemInstructionText = [
@@ -360,9 +386,15 @@ Return JSON with shape:
   }
   const parsed = schemaResult.data;
 
+  const profileContext = {
+    contactPhone: profile.contact.phone,
+    yearsOfExperience: profile.yearsOfExperience,
+    licensesAndCertifications: profile.licensesAndCertifications,
+  };
+
   const validatedBullets: BulletPointDraft[] = (parsed.tailoredBullets || []).map((b, idx) => {
     const draftText = rehydrateContactTokens(b.draft, profile);
-    const check = evaluateSentenceAgainstFacts(draftText, confirmedFacts);
+    const check = evaluateSentenceAgainstFacts(draftText, confirmedFacts, profileContext);
     return {
       id: `bullet-gemini-${idx}-${Date.now()}`,
       draft: draftText,
@@ -392,6 +424,7 @@ Return JSON with shape:
   const outreachPitch = rehydrateContactTokens(parsed.outreachPitch || '', profile);
   const templateId = resolveTemplateId(profile.targetCluster);
 
+  // Evaluate the ENTIRE document against the Fact Gate
   const fullDocEvaluation = evaluateFullDocumentAgainstFacts(
     {
       headline: tailoredHeadline,
@@ -406,7 +439,8 @@ Return JSON with shape:
         q.talkingPoints.result,
       ]),
     },
-    confirmedFacts
+    confirmedFacts,
+    profileContext
   );
 
   return {

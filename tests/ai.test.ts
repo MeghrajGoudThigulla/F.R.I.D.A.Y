@@ -1,6 +1,6 @@
 // Unit tests for AI router: Gemini 3.x headers, prompt isolation, PII minimization, Zod validation, and explicit fallback
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { generateTailoredDeliverablesDetailed } from '../src/services/ai';
+import { generateTailoredDeliverablesDetailed, normalizeGeminiModelId } from '../src/services/ai';
 import type { AISettings, CandidateProfile, EvidenceFact, JobPosting } from '../src/types';
 
 const profile: CandidateProfile = {
@@ -144,5 +144,36 @@ describe('AI Router (Gemini 3.x BYOK & Explicit Fallback)', () => {
     const res = await generateTailoredDeliverablesDetailed(profile, facts, job, byokSettings);
     expect(res.providerUsed).toBe('tier1_local');
     expect(res.fallbackWarning).toContain('schema');
+  });
+
+  it('coerces deprecated or unknown Gemini model IDs to gemini-3.5-flash-lite', async () => {
+    expect(normalizeGeminiModelId('gemini-2.5-flash')).toBe('gemini-3.5-flash-lite');
+    expect(normalizeGeminiModelId('gemini-1.5-flash')).toBe('gemini-3.5-flash-lite');
+    expect(normalizeGeminiModelId('gemini-2.5-pro')).toBe('gemini-3.5-flash-lite');
+    expect(normalizeGeminiModelId(undefined)).toBe('gemini-3.5-flash-lite');
+    expect(normalizeGeminiModelId('gemini-3.8-flash')).toBe('gemini-3.8-flash');
+    expect(normalizeGeminiModelId('gemini-helium')).toBe('gemini-helium');
+    expect(normalizeGeminiModelId('gemini-2.5-flash-lite')).toBe('gemini-2.5-flash-lite');
+
+    let capturedUrl = '';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        capturedUrl = url;
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: '{}' }] } }],
+          }),
+          { status: 200 }
+        );
+      })
+    );
+
+    const legacySettings = {
+      ...byokSettings,
+      selectedGeminiModel: 'gemini-2.5-flash' as AISettings['selectedGeminiModel'],
+    };
+    await generateTailoredDeliverablesDetailed(profile, facts, job, legacySettings);
+    expect(capturedUrl).toContain('/models/gemini-3.5-flash-lite:generateContent');
   });
 });
