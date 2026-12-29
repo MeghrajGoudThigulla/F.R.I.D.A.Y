@@ -1,0 +1,49 @@
+{
+  "version": "v2026.2",
+  "generatedAt": "2026-12-29T00:00:00Z",
+  "attribution": "Incorporates O*NET 31.0 taxonomy concepts (USDOL/ETA, CC BY 4.0) and European Commission ESCO v1.2.1 classification structure.",
+  "shards": {
+    "software_data": {
+      "path": "/taxonomy/v2026.2/software_data.json",
+      "sha256": "a5f32a7bfb299eca66fbf036ef722e62e272b23fab306384db4af2f5e889d3c3",
+      "skillCount": 35,
+      "occupationCount": 10
+    },
+    "healthcare": {
+      "path": "/taxonomy/v2026.2/healthcare.json",
+      "sha256": "3a90411bbded9f00b396b27ac7b5d82c6655923a9963740dd1f29726d037a7d6",
+      "skillCount": 25,
+      "occupationCount": 8
+    },
+    "skilled_trades": {
+      "path": "/taxonomy/v2026.2/skilled_trades.json",
+      "sha256": "2a08e8d6c76d4fdca76877d504db7ad55f2e05ee247063afc4c88657e4e3a510",
+      "skillCount": 26,
+      "occupationCount": 7
+    },
+    "education_public": {
+      "path": "/taxonomy/v2026.2/education_public.json",
+      "sha256": "c3b9c95734a361974d7c0f35f20f5adf8e725a42b5888a86ee9f8ce6ec07339b",
+      "skillCount": 22,
+      "occupationCount": 7
+    },
+    "finance_legal": {
+      "path": "/taxonomy/v2026.2/finance_legal.json",
+      "sha256": "c7a6816c3f98d69bd2c511c1def7c6e490f8ef6de0a970dfc7b1061f33f84104",
+      "skillCount": 23,
+      "occupationCount": 7
+    },
+    "retail_hospitality": {
+      "path": "/taxonomy/v2026.2/retail_hospitality.json",
+      "sha256": "690c3c3707a62347a2784f8e9ae956c765f6c1885ca20b369bffa04aa8816576",
+      "skillCount": 18,
+      "occupationCount": 6
+    },
+    "creative_marketing": {
+      "path": "/taxonomy/v2026.2/creative_marketing.json",
+      "sha256": "75787e405a76dcbd578d16f643e60703c70630bcfef7be5e87caae469b13cf7a",
+      "skillCount": 20,
+      "occupationCount": 6
+    }
+  }
+}

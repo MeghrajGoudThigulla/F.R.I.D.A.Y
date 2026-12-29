@@ -1,0 +1,49 @@
+{
+  "version": "v2026.2",
+  "cluster": "creative_marketing",
+  "sources": [
+    "O*NET 31.0 (CC BY 4.0)",
+    "ESCO v1.2.1"
+  ],
+  "occupations": [
+    "Product Designer (UI/UX)",
+    "Graphic Designer",
+    "Content Copywriter",
+    "Growth Marketer",
+    "Performance Marketing Specialist",
+    "Video Editor / Motion Designer"
+  ],
+  "skills": [
+    "figma",
+    "adobe photoshop",
+    "adobe illustrator",
+    "adobe indesign",
+    "adobe premiere pro",
+    "after effects",
+    "copywriting",
+    "seo",
+    "content strategy",
+    "brand guidelines",
+    "ui design",
+    "ux research",
+    "wireframing",
+    "roas",
+    "google analytics",
+    "email marketing",
+    "social media management",
+    "storyboarding",
+    "typography",
+    "conversion rate optimization"
+  ],
+  "aliases": {
+    "google analytics": [
+      "ga4"
+    ],
+    "conversion rate optimization": [
+      "cro"
+    ],
+    "seo": [
+      "search engine optimization"
+    ]
+  }
+}

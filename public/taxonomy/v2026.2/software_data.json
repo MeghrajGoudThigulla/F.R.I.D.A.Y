@@ -1,0 +1,129 @@
+{
+  "version": "v2026.2",
+  "cluster": "software_data",
+  "sources": [
+    "O*NET 31.0 (CC BY 4.0)",
+    "ESCO v1.2.1"
+  ],
+  "occupations": [
+    "Software Developer",
+    "Full-Stack Engineer",
+    "Backend Engineer",
+    "Frontend Engineer",
+    "Site Reliability Engineer",
+    "DevOps Engineer",
+    "Data Engineer",
+    "Machine Learning Engineer",
+    "QA Automation Engineer",
+    "Cloud Architect"
+  ],
+  "skills": [
+    "react",
+    "typescript",
+    "javascript",
+    "node.js",
+    "python",
+    "sql",
+    "docker",
+    "kubernetes",
+    "aws",
+    "gcp",
+    "azure",
+    "git",
+    "ci/cd",
+    "graphql",
+    "rest api",
+    "grpc",
+    "microservices",
+    "postgresql",
+    "redis",
+    "mongodb",
+    "linux",
+    "golang",
+    "rust",
+    "c++",
+    "java",
+    "spring boot",
+    "terraform",
+    "agile",
+    "system design",
+    "distributed systems",
+    "observability",
+    "playwright",
+    "vitest",
+    "next.js",
+    "tailwind css"
+  ],
+  "aliases": {
+    "react": [
+      "reactjs",
+      "react.js",
+      "react 18",
+      "react 19",
+      "react native"
+    ],
+    "typescript": [
+      "ts",
+      "typescript 5",
+      "strict typescript"
+    ],
+    "javascript": [
+      "js",
+      "es6",
+      "ecmascript"
+    ],
+    "node.js": [
+      "nodejs",
+      "node",
+      "express",
+      "nest.js",
+      "nestjs"
+    ],
+    "python": [
+      "python3",
+      "py",
+      "django",
+      "fastapi",
+      "flask"
+    ],
+    "sql": [
+      "postgresql",
+      "postgres",
+      "mysql",
+      "sqlite",
+      "rdbms"
+    ],
+    "docker": [
+      "containerization",
+      "containers",
+      "docker compose"
+    ],
+    "kubernetes": [
+      "k8s",
+      "helm",
+      "eks",
+      "gke"
+    ],
+    "aws": [
+      "amazon web services",
+      "ec2",
+      "s3",
+      "lambda"
+    ],
+    "git": [
+      "github",
+      "gitlab",
+      "git version control"
+    ],
+    "ci/cd": [
+      "github actions",
+      "jenkins",
+      "gitlab ci"
+    ],
+    "c++": [
+      "cpp",
+      "c++17",
+      "c++20"
+    ]
+  }
+}
