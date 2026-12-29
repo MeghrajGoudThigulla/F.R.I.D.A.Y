@@ -23,7 +23,8 @@ import type {
   JobPosting,
   TailoredDocument,
   AISettings,
-  BulletPointDraft
+  BulletPointDraft,
+  StarInterviewQuestion
 } from '../types';
 import { generateTailoredDeliverablesDetailed } from '../services/ai';
 import { evaluateFullDocumentAgainstFacts, evaluateSentenceAgainstFacts } from '../services/security';
@@ -62,10 +63,14 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
   const [editedBulletText, setEditedBulletText] = useState('');
   const [editingSection, setEditingSection] = useState<'tailoredHeadline' | 'tailoredSummary' | 'coverLetter' | 'outreachPitch' | null>(null);
   const [editedSectionText, setEditedSectionText] = useState('');
+  const [outreachMode, setOutreachMode] = useState<'linkedin' | 'whatsapp' | 'email'>('linkedin');
+  const [editingStarId, setEditingStarId] = useState<string | null>(null);
+  const [editedStarPoints, setEditedStarPoints] = useState<StarInterviewQuestion['talkingPoints'] | null>(null);
   const [exportWarning, setExportWarning] = useState<string | null>(null);
   const [providerNotice, setProviderNotice] = useState<string | null>(null);
 
   const confirmedFacts = facts.filter(f => f.reviewState === 'CONFIRMED' || f.reviewState === 'CORRECTED');
+  const factsById = new Map(facts.map(f => [f.id, f]));
   const profileContext = profile
     ? {
         contactPhone: profile.contact.phone,
@@ -166,6 +171,27 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
 
     setEditingSection(null);
     setEditedSectionText('');
+  };
+
+  const handleSaveStarEdit = async (starId: string) => {
+    if (!tailoredDoc || !editedStarPoints) return;
+
+    const updatedPrep = tailoredDoc.interviewPrep.map(q =>
+      q.id === starId ? { ...q, talkingPoints: { ...editedStarPoints } } : q
+    );
+    const updatedDoc: TailoredDocument = {
+      ...tailoredDoc,
+      interviewPrep: updatedPrep,
+    };
+    const fullDocEval = evaluateDoc(updatedDoc);
+
+    await onSaveTailoredDoc({
+      ...updatedDoc,
+      isFactGatePassed: fullDocEval.isFactGatePassed,
+    });
+
+    setEditingStarId(null);
+    setEditedStarPoints(null);
   };
 
   const handleExportPdf = async () => {
@@ -554,9 +580,32 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
                             )}
 
                             {/* Fact Gate Justification */}
-                            <div className="mt-2 text-[11px] text-slate-400 bg-slate-950/70 p-2 rounded border border-slate-800">
-                              <span className="text-slate-500 font-mono">Fact Gate: </span>
-                              {bullet.justification}
+                            <div className="mt-2 text-[11px] text-slate-400 bg-slate-950/70 p-2 rounded border border-slate-800 space-y-1">
+                              <div>
+                                <span className="text-slate-500 font-mono">Fact Gate: </span>
+                                {bullet.justification}
+                              </div>
+                              {(() => {
+                                const bulletSlop = detectAiSlop(bullet.draft);
+                                const linkedFact = bullet.originalFactId ? factsById.get(bullet.originalFactId) : undefined;
+                                return (
+                                  <>
+                                    {bulletSlop.flaggedBuzzwords.length > 0 && (
+                                      <div className="text-amber-300 font-mono text-[10px]">
+                                        Anti-Slop: [{bulletSlop.flaggedBuzzwords.join(', ')}]
+                                      </div>
+                                    )}
+                                    {linkedFact && (
+                                      <div className="text-cyan-300/80 text-[10px] border-t border-slate-800/80 pt-1">
+                                        <span className="font-mono text-slate-500">
+                                          Source{linkedFact.sourceLocator ? ` (${linkedFact.sourceLocator})` : ''}:{' '}
+                                        </span>
+                                        "{linkedFact.rawExcerpt || linkedFact.statement}"
+                                      </div>
+                                    )}
+                                  </>
+                                );
+                              })()}
                             </div>
                           </div>
 
@@ -712,10 +761,26 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
             <div className="glass-card p-6 rounded-2xl border border-slate-800 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-800 gap-2 flex-wrap">
                 <div>
-                  <h3 className="text-base font-bold text-white">300-Char Recruiter Pitch & WhatsApp Script</h3>
-                  <p className="text-xs text-slate-400">Perfect for cold LinkedIn InMail, email outreach, or WhatsApp/SMS hiring channels.</p>
+                  <h3 className="text-base font-bold text-white">Recruiter Pitch &amp; Channel Script</h3>
+                  <p className="text-xs text-slate-400">Tailor length for LinkedIn connection notes (300 chars), WhatsApp/SMS, or Email.</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[11px] font-mono">
+                    {(['linkedin', 'whatsapp', 'email'] as const).map(mode => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setOutreachMode(mode)}
+                        className={`px-2 py-1 rounded transition ${
+                          outreachMode === mode
+                            ? 'bg-cyan-600/30 text-cyan-200 border border-cyan-500/40'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {mode === 'linkedin' ? 'LinkedIn' : mode === 'whatsapp' ? 'WhatsApp/SMS' : 'Email'}
+                      </button>
+                    ))}
+                  </div>
                   {editingSection !== 'outreachPitch' && (
                     <button
                       type="button"
@@ -740,12 +805,29 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
                 </div>
               </div>
 
+              {(() => {
+                const activeText = editingSection === 'outreachPitch' ? editedSectionText : tailoredDoc.outreachPitch;
+                const charLimit = outreachMode === 'email' ? 1200 : 300;
+                const isOver = activeText.length > charLimit;
+                return (
+                  <div className="flex items-center justify-between text-[11px] font-mono">
+                    <span className="text-slate-400">
+                      Channel: {outreachMode === 'linkedin' ? 'LinkedIn Note' : outreachMode === 'whatsapp' ? 'WhatsApp / SMS' : 'Cold Email'}
+                    </span>
+                    <span className={isOver ? 'text-amber-300 font-bold' : 'text-emerald-400'}>
+                      {activeText.length} / {charLimit} chars{isOver ? ' (trim for best delivery)' : ''}
+                    </span>
+                  </div>
+                );
+              })()}
+
               {editingSection === 'outreachPitch' ? (
                 <div className="space-y-3">
                   <textarea
                     rows={4}
                     value={editedSectionText}
                     onChange={e => setEditedSectionText(e.target.value)}
+                    aria-label="Edit outreach pitch"
                     className="w-full bg-slate-950 border border-cyan-500 rounded-xl p-4 text-sm text-white font-mono leading-relaxed"
                   />
                   <div className="flex gap-2">
@@ -754,7 +836,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
                       onClick={() => handleSaveSectionEdit('outreachPitch', editedSectionText)}
                       className="px-4 py-1.5 rounded bg-cyan-600 text-white text-xs font-semibold"
                     >
-                      Save & Re-Check Gate
+                      Save &amp; Re-Check Gate
                     </button>
                     <button
                       type="button"
@@ -777,50 +859,118 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
           {activeTab === 'interview' && (
             <div className="space-y-4">
               <div className="glass-card p-6 rounded-2xl border border-slate-800">
-                <h3 className="text-base font-bold text-white">STAR Behavioral & Technical Interview Simulator</h3>
+                <h3 className="text-base font-bold text-white">STAR Behavioral &amp; Technical Interview Simulator</h3>
                 <p className="text-xs text-slate-400 mt-1">
-                  Structured talking points derived from your actual career evidence facts.
+                  Structured talking points derived from your actual career evidence facts. Click Edit on any card to refine and re-check the Fact Gate.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {tailoredDoc.interviewPrep.map((sq, i) => (
-                  <div key={sq.id} className="glass-card p-5 rounded-2xl border border-slate-800 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
-                        {sq.targetSkillOrCompetency}
-                      </span>
-                      <span className="text-xs text-slate-500 font-mono">Q#{i + 1}</span>
-                    </div>
+                {tailoredDoc.interviewPrep.map((sq, i) => {
+                  const isEditingThis = editingStarId === sq.id && editedStarPoints !== null;
+                  return (
+                    <div key={sq.id} className="glass-card p-5 rounded-2xl border border-slate-800 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
+                          {sq.targetSkillOrCompetency}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-slate-500 font-mono">Q#{i + 1}</span>
+                          {!isEditingThis && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingStarId(sq.id);
+                                setEditedStarPoints({ ...sq.talkingPoints });
+                              }}
+                              className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition"
+                              title="Edit STAR Talking Points"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
 
-                    <h4 className="text-sm font-bold text-white leading-snug">
-                      "{sq.question}"
-                    </h4>
+                      <h4 className="text-sm font-bold text-white leading-snug">
+                        "{sq.question}"
+                      </h4>
 
-                    <div className="space-y-2 pt-2 border-t border-slate-800/80 text-xs">
-                      <div className="p-2 rounded bg-slate-950/70">
-                        <strong className="text-cyan-400 font-mono">Situation: </strong>
-                        <span className="text-slate-300">{sq.talkingPoints.situation}</span>
-                      </div>
-                      <div className="p-2 rounded bg-slate-950/70">
-                        <strong className="text-teal-400 font-mono">Task: </strong>
-                        <span className="text-slate-300">{sq.talkingPoints.task}</span>
-                      </div>
-                      <div className="p-2 rounded bg-slate-950/70">
-                        <strong className="text-indigo-400 font-mono">Action: </strong>
-                        <span className="text-slate-300">{sq.talkingPoints.action}</span>
-                      </div>
-                      <div className="p-2 rounded bg-slate-950/70">
-                        <strong className="text-emerald-400 font-mono">Result: </strong>
-                        <span className="text-slate-300">{sq.talkingPoints.result}</span>
-                      </div>
-                      <div className="p-2 rounded bg-slate-950/70">
-                        <strong className="text-amber-400 font-mono">Reflection: </strong>
-                        <span className="text-slate-300">{sq.talkingPoints.reflection}</span>
-                      </div>
+                      {isEditingThis && editedStarPoints ? (
+                        <div className="space-y-2 pt-2 border-t border-slate-800/80 text-xs">
+                          {(
+                            [
+                              ['situation', 'Situation', 'text-cyan-400'],
+                              ['task', 'Task', 'text-teal-400'],
+                              ['action', 'Action', 'text-indigo-400'],
+                              ['result', 'Result', 'text-emerald-400'],
+                              ['reflection', 'Reflection', 'text-amber-400'],
+                            ] as const
+                          ).map(([field, label, colorClass]) => (
+                            <div key={field} className="space-y-1">
+                              <label htmlFor={`star-${sq.id}-${field}`} className={`${colorClass} font-mono font-bold block`}>
+                                {label}
+                              </label>
+                              <textarea
+                                id={`star-${sq.id}-${field}`}
+                                rows={2}
+                                value={editedStarPoints[field]}
+                                onChange={e =>
+                                  setEditedStarPoints(prev =>
+                                    prev ? { ...prev, [field]: e.target.value } : prev
+                                  )
+                                }
+                                className="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded-lg p-2 text-xs text-white"
+                              />
+                            </div>
+                          ))}
+                          <div className="flex gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => handleSaveStarEdit(sq.id)}
+                              className="px-3 py-1.5 rounded bg-cyan-600 text-white text-xs font-semibold"
+                            >
+                              Save &amp; Re-Check Gate
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingStarId(null);
+                                setEditedStarPoints(null);
+                              }}
+                              className="px-3 py-1.5 rounded bg-slate-800 text-slate-400 text-xs"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-2 pt-2 border-t border-slate-800/80 text-xs">
+                          <div className="p-2 rounded bg-slate-950/70">
+                            <strong className="text-cyan-400 font-mono">Situation: </strong>
+                            <span className="text-slate-300">{sq.talkingPoints.situation}</span>
+                          </div>
+                          <div className="p-2 rounded bg-slate-950/70">
+                            <strong className="text-teal-400 font-mono">Task: </strong>
+                            <span className="text-slate-300">{sq.talkingPoints.task}</span>
+                          </div>
+                          <div className="p-2 rounded bg-slate-950/70">
+                            <strong className="text-indigo-400 font-mono">Action: </strong>
+                            <span className="text-slate-300">{sq.talkingPoints.action}</span>
+                          </div>
+                          <div className="p-2 rounded bg-slate-950/70">
+                            <strong className="text-emerald-400 font-mono">Result: </strong>
+                            <span className="text-slate-300">{sq.talkingPoints.result}</span>
+                          </div>
+                          <div className="p-2 rounded bg-slate-950/70">
+                            <strong className="text-amber-400 font-mono">Reflection: </strong>
+                            <span className="text-slate-300">{sq.talkingPoints.reflection}</span>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
