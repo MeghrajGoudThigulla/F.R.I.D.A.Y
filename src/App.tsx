@@ -5,6 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { backfillFactFingerprints, db, DEFAULT_AI_SETTINGS, saveSettingsSingleton } from './db';
 import { deduplicateFactsByFingerprint, withFactFingerprint } from './db/migrations';
 import { seedDemoDataIfEmpty } from './db/seed';
+import { decryptSettingsSecrets } from './services/security/keystore';
 import type {
   CandidateProfile,
   EvidenceFact,
@@ -61,8 +62,26 @@ export const App: React.FC = () => {
     ) || [];
   const orders = useLiveQuery(() => db.earnFirstOrders.toArray(), []) || [];
   const settingsList = useLiveQuery(() => db.settings.toArray(), []);
+  const rawSettings = settingsList && settingsList.length > 0 ? settingsList[0] : null;
+  const [settings, setSettings] = useState<AISettings>(DEFAULT_AI_SETTINGS);
 
-  const settings: AISettings = settingsList && settingsList.length > 0 ? settingsList[0] : DEFAULT_AI_SETTINGS;
+  useEffect(() => {
+    let active = true;
+    if (!rawSettings) {
+      setSettings(DEFAULT_AI_SETTINGS);
+      return;
+    }
+    decryptSettingsSecrets(rawSettings)
+      .then(decrypted => {
+        if (active) setSettings(decrypted);
+      })
+      .catch(() => {
+        if (active) setSettings(rawSettings);
+      });
+    return () => {
+      active = false;
+    };
+  }, [rawSettings]);
 
   // Active Job selection
   const activeJob: JobPosting | null = jobs.find(j => j.id === activeJobId) || (jobs.length > 0 ? jobs[0] : null);

@@ -18,6 +18,7 @@ import type {
   VaultMeta,
 } from '../types';
 import { SETTINGS_SINGLETON_ID, VAULT_SCHEMA_VERSION, computeFactFingerprint } from './migrations';
+import { clearKeystore, decryptSettingsSecrets, encryptSettingsSecrets } from '../services/security/keystore';
 
 export class FridayDatabase extends Dexie {
   profiles!: Table<CandidateProfile, string>;
@@ -119,23 +120,25 @@ export const DEFAULT_AI_SETTINGS: AISettings = {
 };
 
 // Database helper: ensure default settings exist (singleton keyed by id='singleton')
+// Automatically decrypts API keys sealed by the non-extractable Web Crypto keystore.
 export async function getOrInitSettings(): Promise<AISettings> {
   const existing = await db.settings.get(SETTINGS_SINGLETON_ID);
   if (existing) {
-    return existing;
+    return decryptSettingsSecrets(existing);
   }
   const first = await db.settings.toCollection().first();
   if (first) {
     const normalized: AISettings = { ...first, id: SETTINGS_SINGLETON_ID };
     await db.settings.put(normalized);
-    return normalized;
+    return decryptSettingsSecrets(normalized);
   }
   await db.settings.put(DEFAULT_AI_SETTINGS);
   return DEFAULT_AI_SETTINGS;
 }
 
 export async function saveSettingsSingleton(newSettings: AISettings): Promise<void> {
-  await db.settings.put({ ...newSettings, id: SETTINGS_SINGLETON_ID });
+  const sealed = await encryptSettingsSecrets({ ...newSettings, id: SETTINGS_SINGLETON_ID });
+  await db.settings.put(sealed);
 }
 
 // Backfill SHA-256 deduplication fingerprints outside IndexedDB upgrade transactions
@@ -432,4 +435,8 @@ export async function clearAllLocalVault(options?: { includeSettings?: boolean }
       await table.clear();
     }
   });
+
+  if (options?.includeSettings) {
+    await clearKeystore();
+  }
 }
