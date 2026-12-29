@@ -294,6 +294,8 @@ export interface ApplicationRecord {
 
 export type AITier = 'tier1_local' | 'tier2_byok' | 'tier3_cloud';
 
+export type ByokProviderId = 'gemini' | 'groq' | 'openrouter' | 'custom_openai';
+
 export type GeminiModelId =
   | 'gemini-3.5-flash-lite'
   | 'gemini-3.8-flash'
@@ -303,10 +305,16 @@ export type GeminiModelId =
 export interface AISettings {
   id?: string;
   tier: AITier;
+  byokProvider?: ByokProviderId;
   geminiApiKey?: string;
   groqApiKey?: string;
   openRouterApiKey?: string;
+  customOpenAiBaseUrl?: string;
+  customOpenAiApiKey?: string;
+  customOpenAiModel?: string;
   selectedGeminiModel: GeminiModelId;
+  selectedGroqModel?: string;
+  selectedOpenRouterModel?: string;
   creditBalance: number;
   proLicenseKey?: string;
   isProUnlocked: boolean;

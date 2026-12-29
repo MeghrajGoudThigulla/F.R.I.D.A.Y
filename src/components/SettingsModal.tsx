@@ -14,7 +14,7 @@ import {
   CheckCircle2,
   AlertTriangle
 } from 'lucide-react';
-import type { AISettings } from '../types';
+import type { AISettings, ByokProviderId } from '../types';
 import {
   exportEncryptedBackup,
   importAndRestoreBackup,
@@ -23,6 +23,13 @@ import {
 } from '../db';
 import { triggerProCheckout, verifyLicenseKey } from '../services/monetization';
 import { normalizeGeminiModelId } from '../services/ai';
+import {
+  CUSTOM_OPENAI_DEFAULT_BASE_URL,
+  GROQ_DEFAULT_MODEL,
+  GROQ_SUPPORTED_MODELS,
+  OPENROUTER_DEFAULT_MODEL,
+  normalizeGroqModelId,
+} from '../services/ai/providers/openaiCompatible';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -40,8 +47,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onRefreshData
 }) => {
   const [tier, setTier] = useState<AISettings['tier']>(settings.tier);
+  const [byokProvider, setByokProvider] = useState<ByokProviderId>(settings.byokProvider || 'gemini');
   const [geminiKey, setGeminiKey] = useState(settings.geminiApiKey || '');
   const [selectedModel, setSelectedModel] = useState(normalizeGeminiModelId(settings.selectedGeminiModel));
+  const [groqKey, setGroqKey] = useState(settings.groqApiKey || '');
+  const [selectedGroqModel, setSelectedGroqModel] = useState(normalizeGroqModelId(settings.selectedGroqModel || GROQ_DEFAULT_MODEL));
+  const [openRouterKey, setOpenRouterKey] = useState(settings.openRouterApiKey || '');
+  const [selectedOpenRouterModel, setSelectedOpenRouterModel] = useState(settings.selectedOpenRouterModel || OPENROUTER_DEFAULT_MODEL);
+  const [customBaseUrl, setCustomBaseUrl] = useState(settings.customOpenAiBaseUrl || CUSTOM_OPENAI_DEFAULT_BASE_URL);
+  const [customApiKey, setCustomApiKey] = useState(settings.customOpenAiApiKey || '');
+  const [customModel, setCustomModel] = useState(settings.customOpenAiModel || 'llama3.2');
   const [licenseInput, setLicenseInput] = useState('');
   const [licenseMsg, setLicenseMsg] = useState<{ text: string; isError: boolean } | null>(null);
 
@@ -56,8 +71,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     await onSaveSettings({
       ...settings,
       tier,
+      byokProvider,
       geminiApiKey: geminiKey.trim(),
-      selectedGeminiModel: normalizeGeminiModelId(selectedModel)
+      selectedGeminiModel: normalizeGeminiModelId(selectedModel),
+      groqApiKey: groqKey.trim(),
+      selectedGroqModel: normalizeGroqModelId(selectedGroqModel),
+      openRouterApiKey: openRouterKey.trim(),
+      selectedOpenRouterModel: selectedOpenRouterModel.trim() || OPENROUTER_DEFAULT_MODEL,
+      customOpenAiBaseUrl: customBaseUrl.trim() || CUSTOM_OPENAI_DEFAULT_BASE_URL,
+      customOpenAiApiKey: customApiKey.trim(),
+      customOpenAiModel: customModel.trim(),
     });
     setLicenseMsg({ text: 'AI Settings saved successfully.', isError: false });
   };
@@ -203,7 +226,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             >
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <span className="font-bold text-xs text-white">Tier 2: Guided BYOK Gemini</span>
+                  <span className="font-bold text-xs text-white">Tier 2: Guided BYOK Provider</span>
                   <input
                     type="radio"
                     name="aiTier"
@@ -213,51 +236,200 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   />
                 </div>
                 <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Connect your personal Google Gemini API key. Calls generativelanguage.googleapis.com directly from your browser.
+                  Bring your own key for Gemini 3.x, Groq, OpenRouter, or a local OpenAI-compatible server (Ollama / LM Studio). Calls go directly from your browser.
                 </p>
               </div>
-              <span className="text-[10px] font-mono text-cyan-400 mt-2 block">✓ Free Tier Available</span>
+              <span className="text-[10px] font-mono text-cyan-400 mt-2 block">✓ Zero F.R.I.D.A.Y Markup</span>
             </label>
           </div>
 
           {/* BYOK Inputs */}
           {tier === 'tier2_byok' && (
             <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <label htmlFor="settings-gemini-key" className="font-semibold text-slate-300">Google Gemini API Key</label>
-                <a
-                  href="https://aistudio.google.com/app/apikey"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-cyan-400 hover:underline flex items-center gap-1 font-mono text-[11px]"
-                >
-                  <span>Get Free Key at Google AI Studio</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
-              <input
-                id="settings-gemini-key"
-                type="password"
-                placeholder="AIzaSy..."
-                value={geminiKey}
-                onChange={e => setGeminiKey(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-white font-mono focus:outline-none focus:ring-1 focus:ring-cyan-500"
-              />
-
-              <div className="flex items-center justify-between text-xs pt-1">
-                <span className="text-slate-400">Model Selection:</span>
+              <div className="flex items-center justify-between text-xs gap-2 flex-wrap">
+                <label htmlFor="settings-byok-provider" className="font-semibold text-slate-300">
+                  Active BYOK Provider
+                </label>
                 <select
-                  aria-label="Gemini model selection"
-                  value={selectedModel}
-                  onChange={e => setSelectedModel(e.target.value as AISettings['selectedGeminiModel'])}
-                  className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-white font-mono"
+                  id="settings-byok-provider"
+                  value={byokProvider}
+                  onChange={e => setByokProvider(e.target.value as ByokProviderId)}
+                  className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-cyan-300 font-mono"
                 >
-                  <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Recommended • Fast & Low-Cost)</option>
-                  <option value="gemini-3.8-flash">gemini-3.8-flash (Higher Quality)</option>
-                  <option value="gemini-helium">gemini-helium (High-Volume Frontier)</option>
-                  <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Legacy Existing Users)</option>
+                  <option value="gemini">Google Gemini 3.x</option>
+                  <option value="groq">Groq (Fast Open Weights)</option>
+                  <option value="openrouter">OpenRouter (Free Auto-Router)</option>
+                  <option value="custom_openai">Custom OpenAI / Ollama</option>
                 </select>
               </div>
+
+              {byokProvider === 'gemini' && (
+                <>
+                  <div className="flex items-center justify-between text-xs">
+                    <label htmlFor="settings-gemini-key" className="font-semibold text-slate-300">Google Gemini API Key</label>
+                    <a
+                      href="https://aistudio.google.com/app/apikey"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-cyan-400 hover:underline flex items-center gap-1 font-mono text-[11px]"
+                    >
+                      <span>Get Free Key at Google AI Studio</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                  <input
+                    id="settings-gemini-key"
+                    type="password"
+                    placeholder="AIzaSy..."
+                    value={geminiKey}
+                    onChange={e => setGeminiKey(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-white font-mono focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                  />
+
+                  <div className="flex items-center justify-between text-xs pt-1 gap-2 flex-wrap">
+                    <label htmlFor="settings-gemini-model" className="text-slate-400">Model Selection:</label>
+                    <select
+                      id="settings-gemini-model"
+                      value={selectedModel}
+                      onChange={e => setSelectedModel(e.target.value as AISettings['selectedGeminiModel'])}
+                      className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-white font-mono"
+                    >
+                      <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Recommended • Fast & Low-Cost)</option>
+                      <option value="gemini-3.8-flash">gemini-3.8-flash (Higher Quality)</option>
+                      <option value="gemini-helium">gemini-helium (High-Volume Frontier)</option>
+                      <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Legacy Existing Users)</option>
+                    </select>
+                  </div>
+                </>
+              )}
+
+              {byokProvider === 'groq' && (
+                <>
+                  <div className="flex items-center justify-between text-xs">
+                    <label htmlFor="settings-groq-key" className="font-semibold text-slate-300">Groq API Key</label>
+                    <a
+                      href="https://console.groq.com/keys"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-cyan-400 hover:underline flex items-center gap-1 font-mono text-[11px]"
+                    >
+                      <span>Get Key at Groq Console</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                  <input
+                    id="settings-groq-key"
+                    type="password"
+                    placeholder="gsk_..."
+                    value={groqKey}
+                    onChange={e => setGroqKey(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-white font-mono focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                  />
+                  <div className="flex items-center justify-between text-xs pt-1 gap-2 flex-wrap">
+                    <label htmlFor="settings-groq-model" className="text-slate-400">Model Selection:</label>
+                    <select
+                      id="settings-groq-model"
+                      value={selectedGroqModel}
+                      onChange={e => setSelectedGroqModel(e.target.value)}
+                      className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-white font-mono"
+                    >
+                      {GROQ_SUPPORTED_MODELS.map(m => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <p className="text-[10px] text-slate-500 font-mono">
+                    Updated for Dec 2026: Groq retired llama-3.3-70b-versatile &amp; llama-3.1-8b-instant on Aug 16, 2026.
+                  </p>
+                </>
+              )}
+
+              {byokProvider === 'openrouter' && (
+                <>
+                  <div className="flex items-center justify-between text-xs">
+                    <label htmlFor="settings-openrouter-key" className="font-semibold text-slate-300">OpenRouter API Key</label>
+                    <a
+                      href="https://openrouter.ai/keys"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-cyan-400 hover:underline flex items-center gap-1 font-mono text-[11px]"
+                    >
+                      <span>Get Key at OpenRouter</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                  <input
+                    id="settings-openrouter-key"
+                    type="password"
+                    placeholder="sk-or-v1-..."
+                    value={openRouterKey}
+                    onChange={e => setOpenRouterKey(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-white font-mono focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                  />
+                  <div className="space-y-1">
+                    <label htmlFor="settings-openrouter-model" className="text-slate-400 text-xs">Model Slug:</label>
+                    <input
+                      id="settings-openrouter-model"
+                      type="text"
+                      value={selectedOpenRouterModel}
+                      onChange={e => setSelectedOpenRouterModel(e.target.value)}
+                      placeholder="openrouter/free"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-white font-mono"
+                    />
+                  </div>
+                  <p className="text-[10px] text-slate-500 font-mono">
+                    Default <span className="text-cyan-300">openrouter/free</span> auto-routes across active $0 free models (50 req/day without credits; 1,000/day with $10 lifetime credits).
+                  </p>
+                </>
+              )}
+
+              {byokProvider === 'custom_openai' && (
+                <div className="space-y-2.5 text-xs">
+                  <div>
+                    <label htmlFor="settings-custom-url" className="block text-slate-300 font-semibold mb-1">
+                      Base URL (https:// or http://localhost)
+                    </label>
+                    <input
+                      id="settings-custom-url"
+                      type="text"
+                      value={customBaseUrl}
+                      onChange={e => setCustomBaseUrl(e.target.value)}
+                      placeholder="http://localhost:11434/v1"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-white font-mono"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label htmlFor="settings-custom-model" className="block text-slate-300 font-semibold mb-1">
+                        Model Name
+                      </label>
+                      <input
+                        id="settings-custom-model"
+                        type="text"
+                        value={customModel}
+                        onChange={e => setCustomModel(e.target.value)}
+                        placeholder="llama3.2"
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="settings-custom-key" className="block text-slate-300 font-semibold mb-1">
+                        API Key (Optional for Ollama)
+                      </label>
+                      <input
+                        id="settings-custom-key"
+                        type="password"
+                        value={customApiKey}
+                        onChange={e => setCustomApiKey(e.target.value)}
+                        placeholder="Optional Bearer token"
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-white font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

@@ -162,7 +162,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               settings.tier === 'tier2_byok' ? 'bg-cyan-400' : 'bg-emerald-400'
             }`} />
             <span>
-              {settings.tier === 'tier2_byok' ? 'BYOK Gemini' : 'Tier 1 Local'}
+              {settings.tier === 'tier2_byok'
+                ? settings.byokProvider === 'groq'
+                  ? 'BYOK Groq'
+                  : settings.byokProvider === 'openrouter'
+                  ? 'BYOK OpenRouter'
+                  : settings.byokProvider === 'custom_openai'
+                  ? 'BYOK Local LLM'
+                  : 'BYOK Gemini'
+                : 'Tier 1 Local'}
             </span>
           </div>
 
