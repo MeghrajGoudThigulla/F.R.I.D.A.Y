@@ -28,6 +28,7 @@ import {
   type TailoredLlmOutput,
 } from './providers/shared';
 import { rankFactsForJob } from './ranker';
+import { runSingleReviewerFixerPass } from './reviewerLoop';
 
 export const DEFAULT_GEMINI_MODEL: GeminiModelId = 'gemini-3.5-flash-lite';
 
@@ -290,16 +291,17 @@ ${profile.contact.email} ${profile.contact.phone ? `| ${profile.contact.phone}` 
   };
 }
 
-function finalizeTailoredDocumentFromLlm(
+async function finalizeTailoredDocumentFromLlm(
   parsed: TailoredLlmOutput,
   prefix: string,
   profile: CandidateProfile,
   confirmedFacts: EvidenceFact[],
-  job: JobPosting
-): TailoredDocument {
+  job: JobPosting,
+  callFixerLlm?: (prompt: string) => Promise<string>
+): Promise<TailoredDocument> {
   const profileContext = buildProfileContext(profile);
 
-  const validatedBullets: BulletPointDraft[] = (parsed.tailoredBullets || []).map((b, idx) => {
+  let validatedBullets: BulletPointDraft[] = (parsed.tailoredBullets || []).map((b, idx) => {
     const draftText = rehydrateContactTokens(b.draft, profile);
     const check = evaluateSentenceAgainstFacts(draftText, confirmedFacts, profileContext);
     const originalFact =
@@ -315,6 +317,16 @@ function finalizeTailoredDocumentFromLlm(
       flaggedEntities: check.flaggedEntities,
     };
   });
+
+  if (callFixerLlm && validatedBullets.length > 0) {
+    const reviewed = await runSingleReviewerFixerPass(
+      validatedBullets,
+      confirmedFacts,
+      profileContext,
+      callFixerLlm
+    );
+    validatedBullets = reviewed.bullets;
+  }
 
   const starQuestions: StarInterviewQuestion[] = (parsed.starInterviewQuestions || []).map((sq, i) => ({
     id: `star-${prefix}-${i}-${Date.now()}`,
@@ -386,41 +398,44 @@ async function generateWithGeminiBYOK(
   const model = normalizeGeminiModelId(settings.selectedGeminiModel);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 25_000);
-
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-      },
-      signal: controller.signal,
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: buildTailoringSystemInstruction() }] },
-        contents: [{ parts: [{ text: buildTailoringUserPrompt(profile, confirmedFacts, job) }] }],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json',
+  const callGemini = async (promptText: string): Promise<string> => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25_000);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
         },
-      }),
-    });
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: buildTailoringSystemInstruction() }] },
+          contents: [{ parts: [{ text: promptText }] }],
+          generationConfig: {
+            temperature: 0.2,
+            responseMimeType: 'application/json',
+          },
+        }),
+      });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Gemini API Error (${response.status}): ${errorText.slice(0, 200)}`);
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Gemini API Error (${response.status}): ${errorText.slice(0, 200)}`);
+      }
+
+      const json = await response.json();
+      const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) throw new Error('Empty response received from Gemini API');
+      return rawText;
+    } finally {
+      clearTimeout(timeout);
     }
+  };
 
-    const json = await response.json();
-    const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawText) throw new Error('Empty response received from Gemini API');
-
-    const parsed = parseAndValidateLlmJson(rawText);
-    return finalizeTailoredDocumentFromLlm(parsed, 'gemini', profile, confirmedFacts, job);
-  } finally {
-    clearTimeout(timeout);
-  }
+  const rawText = await callGemini(buildTailoringUserPrompt(profile, confirmedFacts, job));
+  const parsed = parseAndValidateLlmJson(rawText);
+  return finalizeTailoredDocumentFromLlm(parsed, 'gemini', profile, confirmedFacts, job, callGemini);
 }
 
 // Tier 2: Groq / OpenRouter / Custom OpenAI-compatible (Ollama/LM Studio)
@@ -447,15 +462,17 @@ async function generateWithOpenAICompatible(
 
   const baseUrl = provider === 'custom_openai' ? settings.customOpenAiBaseUrl || CUSTOM_OPENAI_DEFAULT_BASE_URL : undefined;
 
-  const rawText = await callOpenAICompatibleJson({
-    provider,
-    apiKey,
-    baseUrl,
-    model,
-    systemInstruction: buildTailoringSystemInstruction(),
-    userPrompt: buildTailoringUserPrompt(profile, confirmedFacts, job),
-  });
+  const callProvider = (promptText: string) =>
+    callOpenAICompatibleJson({
+      provider,
+      apiKey,
+      baseUrl,
+      model,
+      systemInstruction: buildTailoringSystemInstruction(),
+      userPrompt: promptText,
+    });
 
+  const rawText = await callProvider(buildTailoringUserPrompt(profile, confirmedFacts, job));
   const parsed = parseAndValidateLlmJson(rawText);
-  return finalizeTailoredDocumentFromLlm(parsed, provider, profile, confirmedFacts, job);
+  return finalizeTailoredDocumentFromLlm(parsed, provider, profile, confirmedFacts, job, callProvider);
 }
