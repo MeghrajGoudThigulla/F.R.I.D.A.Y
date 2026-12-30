@@ -1,0 +1,47 @@
+{
+  "version": "v2026.2",
+  "cluster": "retail_hospitality",
+  "sources": [
+    "O*NET 31.0 (CC BY 4.0)",
+    "ESCO v1.2.1"
+  ],
+  "occupations": [
+    "Store Manager",
+    "Restaurant Shift Lead",
+    "Executive Chef",
+    "Hotel Front Desk Supervisor",
+    "Account Executive",
+    "Customer Support Specialist"
+  ],
+  "skills": [
+    "inventory management",
+    "pos systems",
+    "cash handling",
+    "guest service",
+    "merchandising",
+    "shift scheduling",
+    "servsafe",
+    "food safety",
+    "food preparation",
+    "banquet service",
+    "upselling",
+    "store operations",
+    "loss prevention",
+    "customer retention",
+    "conflict resolution",
+    "table service",
+    "haccp",
+    "fssai"
+  ],
+  "aliases": {
+    "pos systems": [
+      "toast pos",
+      "square pos",
+      "shopify pos"
+    ],
+    "servsafe": [
+      "servsafe food manager",
+      "servsafe handler"
+    ]
+  }
+}

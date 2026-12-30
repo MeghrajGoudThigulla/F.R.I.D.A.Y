@@ -1,0 +1,78 @@
+{
+  "version": "v2026.2",
+  "cluster": "healthcare",
+  "sources": [
+    "O*NET 31.0 (CC BY 4.0)",
+    "ESCO v1.2.1"
+  ],
+  "occupations": [
+    "Registered Nurse (RN)",
+    "ICU / Critical Care Nurse",
+    "Licensed Practical Nurse (LPN)",
+    "Nurse Practitioner (NP)",
+    "Certified Nursing Assistant (CNA)",
+    "Emergency Medical Technician (EMT)",
+    "Pharmacist (PharmD)",
+    "Medical-Surgical Nurse"
+  ],
+  "skills": [
+    "triage",
+    "patient assessment",
+    "vital signs",
+    "iv therapy",
+    "phlebotomy",
+    "medication administration",
+    "epic emr",
+    "cerner",
+    "telemetry",
+    "wound care",
+    "infection control",
+    "hipaa",
+    "bls",
+    "acls",
+    "pals",
+    "ccrn",
+    "icu",
+    "emergency room",
+    "medical-surgical",
+    "palliative care",
+    "ventilator management",
+    "ehr charting",
+    "discharge planning",
+    "clinical documentation",
+    "enlc"
+  ],
+  "aliases": {
+    "bls": [
+      "basic life support",
+      "aha bls",
+      "cpr bls"
+    ],
+    "acls": [
+      "advanced cardiovascular life support",
+      "aha acls"
+    ],
+    "pals": [
+      "pediatric advanced life support"
+    ],
+    "enlc": [
+      "compact rn",
+      "compact nursing license",
+      "enhanced nurse licensure compact"
+    ],
+    "epic emr": [
+      "epic systems",
+      "epic",
+      "epic charting"
+    ],
+    "cerner": [
+      "cerner millennium",
+      "cerner ehr"
+    ],
+    "telemetry": [
+      "telemetry monitoring",
+      "cardiac telemetry",
+      "ekg interpretation"
+    ]
+  }
+}

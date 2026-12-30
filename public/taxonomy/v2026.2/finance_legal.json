@@ -1,0 +1,55 @@
+{
+  "version": "v2026.2",
+  "cluster": "finance_legal",
+  "sources": [
+    "O*NET 31.0 (CC BY 4.0)",
+    "ESCO v1.2.1"
+  ],
+  "occupations": [
+    "Certified Public Accountant (CPA)",
+    "Chartered Accountant (CA)",
+    "Financial Analyst",
+    "Internal Auditor",
+    "Compliance Officer",
+    "Paralegal",
+    "Corporate Counsel"
+  ],
+  "skills": [
+    "financial modeling",
+    "gaap",
+    "ifrs",
+    "financial analysis",
+    "auditing",
+    "accounts payable",
+    "accounts receivable",
+    "tax compliance",
+    "sec reporting",
+    "sarbanes-oxley",
+    "internal controls",
+    "general ledger",
+    "quickbooks",
+    "sap erp",
+    "oracle netsuite",
+    "variance analysis",
+    "contract review",
+    "due diligence",
+    "risk assessment",
+    "cpa",
+    "cfa",
+    "chartered accountant",
+    "gst compliance"
+  ],
+  "aliases": {
+    "chartered accountant": [
+      "ca",
+      "icai"
+    ],
+    "sarbanes-oxley": [
+      "sox",
+      "sox compliance"
+    ],
+    "oracle netsuite": [
+      "netsuite"
+    ]
+  }
+}

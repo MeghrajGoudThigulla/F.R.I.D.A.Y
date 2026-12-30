@@ -1,0 +1,76 @@
+{
+  "version": "v2026.2",
+  "cluster": "skilled_trades",
+  "sources": [
+    "O*NET 31.0 (CC BY 4.0)",
+    "ESCO v1.2.1"
+  ],
+  "occupations": [
+    "Journeyman Electrician",
+    "HVAC Service Technician",
+    "MIG/TIG Welder",
+    "CDL Class A Driver",
+    "CNC Machinist",
+    "Industrial Maintenance Mechanic",
+    "Plumber / Pipefitter"
+  ],
+  "skills": [
+    "blueprint reading",
+    "electrical wiring",
+    "conduit bending",
+    "hvac maintenance",
+    "refrigerant recovery",
+    "preventative maintenance",
+    "plc programming",
+    "cnc machining",
+    "mig welding",
+    "tig welding",
+    "smaw",
+    "osha-10",
+    "osha-30",
+    "epa 608",
+    "cdl class a",
+    "cdl class b",
+    "forklift operation",
+    "hydraulics",
+    "pneumatics",
+    "lockout/tagout",
+    "rigging",
+    "troubleshooting",
+    "hand tools",
+    "multimeter",
+    "nec code",
+    "brazing"
+  ],
+  "aliases": {
+    "osha-10": [
+      "osha 10",
+      "osha 10-hour"
+    ],
+    "osha-30": [
+      "osha 30",
+      "osha 30-hour"
+    ],
+    "epa 608": [
+      "epa universal",
+      "epa type ii",
+      "epa section 608"
+    ],
+    "cdl class a": [
+      "commercial drivers license class a",
+      "class a cdl"
+    ],
+    "cdl class b": [
+      "class b cdl"
+    ],
+    "mig welding": [
+      "gmaw",
+      "mig welder"
+    ],
+    "plc programming": [
+      "programmable logic controller",
+      "allen bradley",
+      "siemens s7"
+    ]
+  }
+}

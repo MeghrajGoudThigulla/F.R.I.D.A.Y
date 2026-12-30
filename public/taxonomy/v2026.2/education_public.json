@@ -1,0 +1,50 @@
+{
+  "version": "v2026.2",
+  "cluster": "education_public",
+  "sources": [
+    "O*NET 31.0 (CC BY 4.0)",
+    "ESCO v1.2.1"
+  ],
+  "occupations": [
+    "K-12 Classroom Teacher",
+    "Special Education Teacher",
+    "Federal Program Analyst",
+    "Policy Analyst",
+    "University Lecturer",
+    "Grant Coordinator",
+    "Public Health Administrator"
+  ],
+  "skills": [
+    "curriculum development",
+    "lesson planning",
+    "classroom management",
+    "iep",
+    "differentiated instruction",
+    "student assessment",
+    "pedagogy",
+    "stem",
+    "educational technology",
+    "title i",
+    "accreditation",
+    "grant writing",
+    "peer review",
+    "academic advising",
+    "faculty governance",
+    "special education",
+    "state standards",
+    "policy analysis",
+    "federal compliance",
+    "usajobs ksa",
+    "ctet",
+    "praxis"
+  ],
+  "aliases": {
+    "iep": [
+      "individualized education program"
+    ],
+    "federal compliance": [
+      "title 5",
+      "opm compliance"
+    ]
+  }
+}
