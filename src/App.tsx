@@ -6,9 +6,14 @@ import { backfillFactFingerprints, db, DEFAULT_AI_SETTINGS, saveSettingsSingleto
 import { deduplicateFactsByFingerprint, withFactFingerprint } from './db/migrations';
 import { seedDemoDataIfEmpty } from './db/seed';
 import { decryptSettingsSecrets } from './services/security/keystore';
+import { computeResumeVersionHash } from './services/export';
 import type {
   CandidateProfile,
   EvidenceFact,
+  ExperienceEntry,
+  EducationEntry,
+  CredentialEntry,
+  ProjectEntry,
   JobPosting,
   TailoredDocument,
   ApplicationRecord,
@@ -49,6 +54,38 @@ export const App: React.FC = () => {
         activeProfileId
           ? db.evidenceFacts.where('profileId').equals(activeProfileId).toArray()
           : Promise.resolve<EvidenceFact[]>([]),
+      [activeProfileId]
+    ) || [];
+  const experienceEntries =
+    useLiveQuery<ExperienceEntry[]>(
+      () =>
+        activeProfileId
+          ? db.experienceEntries.where('profileId').equals(activeProfileId).toArray()
+          : Promise.resolve<ExperienceEntry[]>([]),
+      [activeProfileId]
+    ) || [];
+  const educationEntries =
+    useLiveQuery<EducationEntry[]>(
+      () =>
+        activeProfileId
+          ? db.educationEntries.where('profileId').equals(activeProfileId).toArray()
+          : Promise.resolve<EducationEntry[]>([]),
+      [activeProfileId]
+    ) || [];
+  const credentialEntries =
+    useLiveQuery<CredentialEntry[]>(
+      () =>
+        activeProfileId
+          ? db.credentialEntries.where('profileId').equals(activeProfileId).toArray()
+          : Promise.resolve<CredentialEntry[]>([]),
+      [activeProfileId]
+    ) || [];
+  const projectEntries =
+    useLiveQuery<ProjectEntry[]>(
+      () =>
+        activeProfileId
+          ? db.projectEntries.where('profileId').equals(activeProfileId).toArray()
+          : Promise.resolve<ProjectEntry[]>([]),
       [activeProfileId]
     ) || [];
   const jobs = useLiveQuery(() => db.jobPostings.toArray(), []) || [];
@@ -277,13 +314,15 @@ export const App: React.FC = () => {
     await db.tailoredDocuments.put(doc);
   };
 
-  const handleMarkAsApplied = async (job: JobPosting, _doc: TailoredDocument) => {
+  const handleMarkAsApplied = async (job: JobPosting, doc: TailoredDocument) => {
     if (!profile) return;
     const existing = await db.applications
       .where('postingId')
       .equals(job.id)
       .filter(a => a.profileId === profile.id)
       .first();
+
+    const resumeVersionHash = await computeResumeVersionHash(profile, doc);
 
     const appRecord: ApplicationRecord = {
       id: existing?.id || `app-${job.id}-${Date.now()}`,
@@ -295,6 +334,7 @@ export const App: React.FC = () => {
       stage: 'APPLIED',
       appliedDate: new Date().toISOString(),
       followUpDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(), // 5-day follow up
+      resumeVersionHash,
       notes: existing?.notes || `Tailored ATS pack compiled on ${new Date().toLocaleDateString()}.`,
       contacts: existing?.contacts || [],
       history: [
@@ -303,7 +343,7 @@ export const App: React.FC = () => {
           id: `hist-${Date.now()}`,
           timestamp: new Date().toISOString(),
           stage: 'APPLIED',
-          note: 'Marked applied via F.R.I.D.A.Y Tailoring Studio.'
+          note: `Marked applied via F.R.I.D.A.Y Tailoring Studio (hash: ${resumeVersionHash.slice(0, 12)}).`
         }
       ],
       updatedAt: new Date().toISOString()
@@ -390,6 +430,10 @@ export const App: React.FC = () => {
           <TailoringView
             profile={profile}
             facts={facts}
+            experienceEntries={experienceEntries}
+            educationEntries={educationEntries}
+            credentialEntries={credentialEntries}
+            projectEntries={projectEntries}
             activeJob={activeJob}
             settings={settings}
             tailoredDoc={activeTailoredDoc}

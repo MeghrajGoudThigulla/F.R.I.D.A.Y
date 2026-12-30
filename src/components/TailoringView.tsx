@@ -20,6 +20,10 @@ import {
 import type {
   CandidateProfile,
   EvidenceFact,
+  ExperienceEntry,
+  EducationEntry,
+  CredentialEntry,
+  ProjectEntry,
   JobPosting,
   TailoredDocument,
   AISettings,
@@ -32,14 +36,24 @@ import { detectAiSlop } from '../services/security/antiSlop';
 import {
   generateAtsPdf,
   generateAtsDocxBlob,
+  generateCoverLetterPdf,
+  generateCoverLetterDocxBlob,
+  formatPlainTextResume,
   verifyCompiledPdfTextLayer,
   downloadPdf,
-  downloadBlob
+  downloadBlob,
+  type ExportOptions,
+  type PaperFormat
 } from '../services/export';
+import { verifyCompiledDocxBlob } from '../services/export/verifier';
 
 interface TailoringViewProps {
   profile: CandidateProfile | null;
   facts: EvidenceFact[];
+  experienceEntries?: ExperienceEntry[];
+  educationEntries?: EducationEntry[];
+  credentialEntries?: CredentialEntry[];
+  projectEntries?: ProjectEntry[];
   activeJob: JobPosting | null;
   settings: AISettings;
   tailoredDoc: TailoredDocument | null;
@@ -50,6 +64,10 @@ interface TailoringViewProps {
 export const TailoringView: React.FC<TailoringViewProps> = ({
   profile,
   facts,
+  experienceEntries,
+  educationEntries,
+  credentialEntries,
+  projectEntries,
   activeJob,
   settings,
   tailoredDoc,
@@ -64,6 +82,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
   const [editingSection, setEditingSection] = useState<'tailoredHeadline' | 'tailoredSummary' | 'coverLetter' | 'outreachPitch' | null>(null);
   const [editedSectionText, setEditedSectionText] = useState('');
   const [outreachMode, setOutreachMode] = useState<'linkedin' | 'whatsapp' | 'email'>('linkedin');
+  const [paperFormat, setPaperFormat] = useState<'auto' | PaperFormat>('auto');
   const [editingStarId, setEditingStarId] = useState<string | null>(null);
   const [editedStarPoints, setEditedStarPoints] = useState<StarInterviewQuestion['talkingPoints'] | null>(null);
   const [exportWarning, setExportWarning] = useState<string | null>(null);
@@ -194,6 +213,15 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
     setEditedStarPoints(null);
   };
 
+  const buildExportOptions = (): ExportOptions => ({
+    paperFormat,
+    jobLocation: activeJob?.location,
+    experienceEntries,
+    educationEntries,
+    credentialEntries,
+    projectEntries,
+  });
+
   const handleExportPdf = async () => {
     if (!profile || !tailoredDoc) return;
     if (!tailoredDoc.isFactGatePassed || !evaluateDoc(tailoredDoc).isFactGatePassed) {
@@ -202,7 +230,8 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
     }
 
     try {
-      const doc = generateAtsPdf(profile, tailoredDoc);
+      const options = buildExportOptions();
+      const doc = generateAtsPdf(profile, tailoredDoc, options);
       const verification = await verifyCompiledPdfTextLayer(doc, profile, tailoredDoc);
 
       if (!verification.passed) {
@@ -228,11 +257,54 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
     }
 
     try {
-      const blob = await generateAtsDocxBlob(profile, tailoredDoc);
+      const blob = await generateAtsDocxBlob(profile, tailoredDoc, buildExportOptions());
+      const docxCheck = await verifyCompiledDocxBlob(blob, profile, tailoredDoc, { educationEntries });
+      if (!docxCheck.passed) {
+        setExportWarning(`DOCX Verification Notice: ${docxCheck.warnings.join(' | ')}`);
+      } else {
+        setExportWarning(null);
+      }
       const filename = `${profile.name.replace(/\s+/g, '_')}_${tailoredDoc.company.replace(/\s+/g, '_')}_Resume.docx`;
       downloadBlob(blob, filename);
     } catch (err: any) {
-      alert(`DOCX export failed: ${err.message}`);
+      setExportWarning(`DOCX export failed: ${err.message}`);
+    }
+  };
+
+  const handleExportCoverLetterPdf = () => {
+    if (!profile || !tailoredDoc) return;
+    if (!tailoredDoc.isFactGatePassed || !evaluateDoc(tailoredDoc).isFactGatePassed) {
+      setExportWarning('Export blocked by Fact Gate: Document contains unverified claims or metrics. Edit or remove blocked items to proceed.');
+      return;
+    }
+
+    try {
+      const doc = generateCoverLetterPdf(profile, tailoredDoc, {
+        paperFormat,
+        jobLocation: activeJob?.location,
+      });
+      setExportWarning(null);
+      const filename = `${profile.name.replace(/\s+/g, '_')}_${tailoredDoc.company.replace(/\s+/g, '_')}_Cover_Letter.pdf`;
+      downloadPdf(doc, filename);
+    } catch (err: any) {
+      setExportWarning(`Cover Letter PDF export failed: ${err.message}`);
+    }
+  };
+
+  const handleExportCoverLetterDocx = async () => {
+    if (!profile || !tailoredDoc) return;
+    if (!tailoredDoc.isFactGatePassed || !evaluateDoc(tailoredDoc).isFactGatePassed) {
+      setExportWarning('Export blocked by Fact Gate: Document contains unverified claims or metrics. Edit or remove blocked items to proceed.');
+      return;
+    }
+
+    try {
+      const blob = await generateCoverLetterDocxBlob(profile, tailoredDoc);
+      setExportWarning(null);
+      const filename = `${profile.name.replace(/\s+/g, '_')}_${tailoredDoc.company.replace(/\s+/g, '_')}_Cover_Letter.docx`;
+      downloadBlob(blob, filename);
+    } catch (err: any) {
+      setExportWarning(`Cover Letter DOCX export failed: ${err.message}`);
     }
   };
 
@@ -636,6 +708,32 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
                   </p>
                 </div>
 
+                <div className="space-y-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Paper Size
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5 bg-slate-950 border border-slate-800 rounded-xl p-1 text-[11px] font-mono">
+                    {([
+                      { id: 'auto', label: 'Auto' },
+                      { id: 'letter', label: 'US Letter' },
+                      { id: 'a4', label: 'A4' },
+                    ] as const).map(opt => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setPaperFormat(opt.id)}
+                        className={`py-1.5 rounded-lg transition font-semibold ${
+                          paperFormat === opt.id
+                            ? 'bg-cyan-600/30 text-cyan-200 border border-cyan-500/40'
+                            : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="space-y-3">
                   <button
                     type="button"
@@ -655,6 +753,19 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
                   >
                     <Download className="w-4 h-4" />
                     <span>Download Editable DOCX (Word)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!profile) return;
+                      handleCopy(formatPlainTextResume(profile, tailoredDoc, buildExportOptions()), 'plainAts');
+                    }}
+                    disabled={!profile || !isGatePassed}
+                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    {copiedKey === 'plainAts' ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                    <span>{copiedKey === 'plainAts' ? 'Copied Plain-Text Resume' : 'Copy Plain-Text ATS Resume'}</span>
                   </button>
 
                   <button
@@ -698,7 +809,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
             <div className="glass-card p-6 rounded-2xl border border-slate-800 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-800 gap-2 flex-wrap">
                 <h3 className="text-base font-bold text-white">Truthful Evidence-Linked Cover Letter</h3>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   {editingSection !== 'coverLetter' && (
                     <button
                       type="button"
@@ -712,6 +823,24 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
                       <span>Edit Letter</span>
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={handleExportCoverLetterPdf}
+                    disabled={!isGatePassed}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-200 border border-cyan-500/40 text-xs font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Cover Letter PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportCoverLetterDocx}
+                    disabled={!isGatePassed}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-800/60 text-xs font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Cover Letter DOCX</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleCopy(tailoredDoc.coverLetter, 'cl')}
