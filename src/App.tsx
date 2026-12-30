@@ -7,6 +7,11 @@ import { deduplicateFactsByFingerprint, withFactFingerprint } from './db/migrati
 import { seedDemoDataIfEmpty } from './db/seed';
 import { decryptSettingsSecrets } from './services/security/keystore';
 import { computeResumeVersionHash } from './services/export';
+import {
+  formatBytes,
+  requestPersistentStorage,
+  type StorageDurabilityStatus,
+} from './services/storage/durability';
 import type {
   CandidateProfile,
   EvidenceFact,
@@ -34,12 +39,16 @@ export const App: React.FC = () => {
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isProModalOpen, setIsProModalOpen] = useState(false);
+  const [storageStatus, setStorageStatus] = useState<StorageDurabilityStatus | null>(null);
 
-  // Initialize seed demo data and backfill SHA-256 fact fingerprints after DB opens
+  // Initialize seed demo data, backfill SHA-256 fact fingerprints, and request persistent storage
   useEffect(() => {
     seedDemoDataIfEmpty()
       .then(() => backfillFactFingerprints())
       .catch(console.error);
+    requestPersistentStorage()
+      .then(setStorageStatus)
+      .catch(() => {});
   }, []);
 
   // Reactive Dexie Queries (all candidate-owned data strictly scoped by active profileId)
@@ -463,8 +472,21 @@ export const App: React.FC = () => {
       <footer className="border-t border-slate-900 bg-slate-950/80 py-6 text-xs text-slate-500 font-mono">
         <div className="max-w-7xl mx-auto px-4 space-y-3">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-slate-400">
-            <span>F.R.I.D.A.Y • Universal Career Copilot & Evidence-First Job Matcher</span>
-            <span>Zero-Capital Local-First Vault • $0 Fixed Operating Cost</span>
+            <span>F.R.I.D.A.Y • Universal Career Copilot &amp; Evidence-First Job Matcher</span>
+            <div className="flex items-center gap-3 flex-wrap justify-center">
+              {storageStatus?.supported && (
+                <span
+                  className={
+                    storageStatus.isPersisted ? 'text-emerald-400/90' : 'text-amber-300/90'
+                  }
+                >
+                  {storageStatus.isPersisted
+                    ? `Persistent Vault (${formatBytes(storageStatus.usageBytes)})`
+                    : 'Storage not persisted — export regular backups (Settings)'}
+                </span>
+              )}
+              <span>Zero-Capital Local-First Vault • $0 Fixed Operating Cost</span>
+            </div>
           </div>
           <div className="pt-2 border-t border-slate-900/80 text-[10px] text-slate-600 leading-relaxed text-center sm:text-left">
             <p>
