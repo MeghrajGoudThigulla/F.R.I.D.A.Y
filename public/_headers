@@ -1,0 +1,7 @@
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), geolocation=(), microphone=(self)
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' https://generativelanguage.googleapis.com https://api.groq.com https://openrouter.ai https://boards-api.greenhouse.io https://api.lever.co https://api.ashbyhq.com https://*.recruitee.com https://apply.workable.com https://jobicy.com https://www.arbeitnow.com https://remotive.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'
