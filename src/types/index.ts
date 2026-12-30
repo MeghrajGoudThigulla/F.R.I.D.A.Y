@@ -146,7 +146,17 @@ export interface JobPosting {
   company: string;
   location: string;
   workModel: 'remote' | 'hybrid' | 'onsite';
-  source: 'user_clip' | 'greenhouse' | 'lever' | 'ashby' | 'manual';
+  source:
+    | 'user_clip'
+    | 'greenhouse'
+    | 'lever'
+    | 'ashby'
+    | 'recruitee'
+    | 'workable'
+    | 'jobicy'
+    | 'arbeitnow'
+    | 'remotive'
+    | 'manual';
   sourceUrl?: string;
   salaryText?: string;
   rawDescription: string;
