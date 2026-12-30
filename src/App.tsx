@@ -1,6 +1,6 @@
 // F.R.I.D.A.Y - Universal Career Copilot & Job Matcher
 // Main Application Container
-import React, { useState, useEffect } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { backfillFactFingerprints, db, DEFAULT_AI_SETTINGS, saveSettingsSingleton } from './db';
 import { deduplicateFactsByFingerprint, withFactFingerprint } from './db/migrations';
@@ -27,12 +27,25 @@ import type {
 } from './types';
 import { Navbar, type ActiveTab } from './components/Navbar';
 import { ProfileView } from './components/ProfileView';
-import { JobMatchView } from './components/JobMatchView';
-import { TailoringView } from './components/TailoringView';
-import { CrmKanbanView } from './components/CrmKanbanView';
-import { EarnFirstHubView } from './components/EarnFirstHubView';
-import { SettingsModal } from './components/SettingsModal';
-import { ProUpgradeModal } from './components/ProUpgradeModal';
+
+const JobMatchView = lazy(() =>
+  import('./components/JobMatchView').then(m => ({ default: m.JobMatchView }))
+);
+const TailoringView = lazy(() =>
+  import('./components/TailoringView').then(m => ({ default: m.TailoringView }))
+);
+const CrmKanbanView = lazy(() =>
+  import('./components/CrmKanbanView').then(m => ({ default: m.CrmKanbanView }))
+);
+const EarnFirstHubView = lazy(() =>
+  import('./components/EarnFirstHubView').then(m => ({ default: m.EarnFirstHubView }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then(m => ({ default: m.SettingsModal }))
+);
+const ProUpgradeModal = lazy(() =>
+  import('./components/ProUpgradeModal').then(m => ({ default: m.ProUpgradeModal }))
+);
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('profile');
@@ -405,67 +418,75 @@ export const App: React.FC = () => {
 
       {/* Main View Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-8">
-        {activeTab === 'profile' && (
-          <ProfileView
-            profile={profile}
-            profiles={profiles}
-            facts={facts}
-            onSaveProfile={handleSaveProfile}
-            onSaveFact={handleSaveFact}
-            onDeleteFact={handleDeleteFact}
-            onImportParsedData={handleImportParsedData}
-            onSwitchPersona={handleSwitchPersona}
-            onCreatePersona={handleCreatePersona}
-            onDeletePersona={handleDeletePersona}
-          />
-        )}
+        <Suspense
+          fallback={
+            <div className="py-20 text-center text-xs font-mono text-slate-400">
+              Loading module...
+            </div>
+          }
+        >
+          {activeTab === 'profile' && (
+            <ProfileView
+              profile={profile}
+              profiles={profiles}
+              facts={facts}
+              onSaveProfile={handleSaveProfile}
+              onSaveFact={handleSaveFact}
+              onDeleteFact={handleDeleteFact}
+              onImportParsedData={handleImportParsedData}
+              onSwitchPersona={handleSwitchPersona}
+              onCreatePersona={handleCreatePersona}
+              onDeletePersona={handleDeletePersona}
+            />
+          )}
 
-        {activeTab === 'match' && (
-          <JobMatchView
-            profile={profile}
-            facts={facts}
-            jobs={jobs}
-            activeJob={activeJob}
-            setActiveJob={job => setActiveJobId(job.id)}
-            onSaveJob={handleSaveJob}
-            onProceedToTailoring={job => {
-              setActiveJobId(job.id);
-              setActiveTab('tailor');
-            }}
-          />
-        )}
+          {activeTab === 'match' && (
+            <JobMatchView
+              profile={profile}
+              facts={facts}
+              jobs={jobs}
+              activeJob={activeJob}
+              setActiveJob={job => setActiveJobId(job.id)}
+              onSaveJob={handleSaveJob}
+              onProceedToTailoring={job => {
+                setActiveJobId(job.id);
+                setActiveTab('tailor');
+              }}
+            />
+          )}
 
-        {activeTab === 'tailor' && (
-          <TailoringView
-            profile={profile}
-            facts={facts}
-            experienceEntries={experienceEntries}
-            educationEntries={educationEntries}
-            credentialEntries={credentialEntries}
-            projectEntries={projectEntries}
-            activeJob={activeJob}
-            settings={settings}
-            tailoredDoc={activeTailoredDoc}
-            onSaveTailoredDoc={handleSaveTailoredDoc}
-            onMarkAsApplied={handleMarkAsApplied}
-          />
-        )}
+          {activeTab === 'tailor' && (
+            <TailoringView
+              profile={profile}
+              facts={facts}
+              experienceEntries={experienceEntries}
+              educationEntries={educationEntries}
+              credentialEntries={credentialEntries}
+              projectEntries={projectEntries}
+              activeJob={activeJob}
+              settings={settings}
+              tailoredDoc={activeTailoredDoc}
+              onSaveTailoredDoc={handleSaveTailoredDoc}
+              onMarkAsApplied={handleMarkAsApplied}
+            />
+          )}
 
-        {activeTab === 'crm' && (
-          <CrmKanbanView
-            applications={applications}
-            onUpdateApplication={handleUpdateApplication}
-            onDeleteApplication={handleDeleteApplication}
-          />
-        )}
+          {activeTab === 'crm' && (
+            <CrmKanbanView
+              applications={applications}
+              onUpdateApplication={handleUpdateApplication}
+              onDeleteApplication={handleDeleteApplication}
+            />
+          )}
 
-        {activeTab === 'earnFirst' && (
-          <EarnFirstHubView
-            orders={orders}
-            onSaveOrder={handleSaveOrder}
-            onDeleteOrder={handleDeleteOrder}
-          />
-        )}
+          {activeTab === 'earnFirst' && (
+            <EarnFirstHubView
+              orders={orders}
+              onSaveOrder={handleSaveOrder}
+              onDeleteOrder={handleDeleteOrder}
+            />
+          )}
+        </Suspense>
       </main>
 
       {/* Footer & License Attributions */}
@@ -490,27 +511,33 @@ export const App: React.FC = () => {
           </div>
           <div className="pt-2 border-t border-slate-900/80 text-[10px] text-slate-600 leading-relaxed text-center sm:text-left">
             <p>
-              <strong>Attribution Notices:</strong> This tool incorporates information from the <strong>O*NET 31.0 Database</strong> by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA), used under the CC BY 4.0 license. O*NET® is a trademark of USDOL/ETA. This service uses the <strong>ESCO classification</strong> of the European Commission.
+              <strong>Attribution Notices:</strong> This tool incorporates information from the <strong>O*NET 31.0 Database</strong> by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA), used under the CC BY 4.0 license. O*NET® is a trademark of USDOL/ETA. This service uses the <strong>ESCO v1.2.1 classification</strong> of the European Commission.
             </p>
           </div>
         </div>
       </footer>
 
       {/* Modals */}
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        settings={settings}
-        onSaveSettings={handleSaveSettings}
-        onRefreshData={handleRefreshData}
-      />
+      <Suspense fallback={null}>
+        {isSettingsOpen && (
+          <SettingsModal
+            isOpen={isSettingsOpen}
+            onClose={() => setIsSettingsOpen(false)}
+            settings={settings}
+            onSaveSettings={handleSaveSettings}
+            onRefreshData={handleRefreshData}
+          />
+        )}
 
-      <ProUpgradeModal
-        isOpen={isProModalOpen}
-        onClose={() => setIsProModalOpen(false)}
-        settings={settings}
-        onSaveSettings={handleSaveSettings}
-      />
+        {isProModalOpen && (
+          <ProUpgradeModal
+            isOpen={isProModalOpen}
+            onClose={() => setIsProModalOpen(false)}
+            settings={settings}
+            onSaveSettings={handleSaveSettings}
+          />
+        )}
+      </Suspense>
     </div>
   );
 };
