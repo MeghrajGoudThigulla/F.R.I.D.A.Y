@@ -2,6 +2,7 @@
 // Conforming to PRD v3.0 FR-041 / PRD v4.0 R-05 & R-06 (Hard gates NEVER false-pass)
 import type {
   CandidateProfile,
+  CredentialEntry,
   EvidenceFact,
   GateResult,
   HardGate,
@@ -14,6 +15,8 @@ import {
   SKILL_NORMALIZATION_MAP,
   normalizeSkill,
 } from '../taxonomy';
+import { getCuratedResourceForSkill } from '../taxonomy/resources';
+import { parseJdIntoZones, STAIR_ZONE_WEIGHTS, type JdZone } from './stair';
 
 function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -47,19 +50,31 @@ function detectCountry(text: string): CountryCode {
   return 'UNKNOWN';
 }
 
+function isCredentialExpired(cred: CredentialEntry, nowIsoDate: string): boolean {
+  if (cred.status === 'EXPIRED' || cred.status === 'INACTIVE') return true;
+  if (cred.expiresAt && cred.expiresAt.slice(0, 10) < nowIsoDate) return true;
+  return false;
+}
+
 export function evaluateMatch(
   profile: CandidateProfile,
   evidenceFacts: EvidenceFact[],
-  job: JobPosting
+  job: JobPosting,
+  credentials?: CredentialEntry[]
 ): MatchEvaluation {
+  const todayIso = new Date().toISOString().slice(0, 10);
   const confirmedFacts = evidenceFacts.filter(
     f => f.reviewState === 'CONFIRMED' || f.reviewState === 'CORRECTED'
   );
 
   // Restrict license matching strictly to explicit profile certifications + confirmed credential facts
+  // + active structured credentialEntries (expired entries fail explicitly with renewal warning!)
+  const activeStructuredCreds = (credentials ?? []).filter(c => !isCredentialExpired(c, todayIso));
+  const expiredStructuredCreds = (credentials ?? []).filter(c => isCredentialExpired(c, todayIso));
   const candidateCredentialTexts = [
     ...(profile.licensesAndCertifications || []),
     ...confirmedFacts.filter(f => f.kind === 'credential').map(f => `${f.statement} ${f.rawExcerpt}`),
+    ...activeStructuredCreds.map(c => `${c.name} ${c.issuer}`),
   ];
 
   // 1. Evaluate Hard Mandatory Gates (Pass / Fail / Unknown / Not Applicable)
@@ -181,6 +196,11 @@ export function evaluateMatch(
               label: 'ACLS Certification',
               regex: /\b(acls|advanced\s+cardiovascular\s+life\s+support)\b/i,
             },
+            {
+              token: 'journeyman',
+              label: 'Journeyman License',
+              regex: /\bjourneyman(?:\s+electrician|\s+plumber|\s+license)?\b/i,
+            },
           ];
 
           let identifiedRequiredCert: { token: string; label: string; regex: RegExp } | null = null;
@@ -192,8 +212,13 @@ export function evaluateMatch(
           }
 
           if (identifiedRequiredCert) {
-            const hasExactCert = candidateCredentialTexts.some(text => identifiedRequiredCert!.regex.test(text));
-            if (hasExactCert) {
+            const expiredMatch = expiredStructuredCreds.find(c => identifiedRequiredCert!.regex.test(`${c.name} ${c.issuer}`));
+            const hasExactActiveCert =
+              !expiredMatch && candidateCredentialTexts.some(text => identifiedRequiredCert!.regex.test(text));
+            if (expiredMatch) {
+              status = 'FAIL';
+              reason = `Expired credential: ${identifiedRequiredCert.label} ("${expiredMatch.name}"${expiredMatch.expiresAt ? `, expired ${expiredMatch.expiresAt}` : ''}). Renewal required before applying.`;
+            } else if (hasExactActiveCert) {
               status = 'PASS';
               reason = `Candidate possesses confirmed ${identifiedRequiredCert.label}.`;
               matchedEvidence = identifiedRequiredCert.label;
@@ -253,10 +278,11 @@ export function evaluateMatch(
   const hasUnknown = hardGates.some(g => g.status === 'UNKNOWN');
   const eligibility = hasFail ? 'FAIL' : hasUnknown ? 'REVIEW' : 'PASS';
 
-  // 2. Skill Extraction with Symbol-Safe Boundaries + SKILL_NORMALIZATION_MAP Alias Matching
+  // 2. STAIR 2.0 Skill Extraction with Symbol-Safe Boundaries, Alias Matching & Structural Zone Weighting
   const clusterVocab = DOMAIN_SKILL_VOCABULARIES[profile.targetCluster] || DOMAIN_SKILL_VOCABULARIES.software_data;
   const candidateCorpus = [
     ...profile.licensesAndCertifications,
+    ...activeStructuredCreds.map(c => c.name),
     ...confirmedFacts
       .filter(f => f.kind === 'skill' || f.kind === 'credential' || f.kind === 'achievement')
       .map(f => `${f.statement} ${f.rawExcerpt}`),
@@ -264,26 +290,39 @@ export function evaluateMatch(
     .map(s => normalizeSkill(s))
     .join(' \n ');
 
+  const jdZones = parseJdIntoZones(job.title || '', job.sanitizedDescription || '');
+  const zoneOrder: JdZone[] = ['TITLE', 'REQUIRED', 'RESPONSIBILITIES', 'PREFERRED'];
+
   const matchedSkills: string[] = [];
   const missingSkills: string[] = [];
+  let matchedWeight = 0;
+  let totalWeight = 0;
 
   for (const skill of clusterVocab) {
     const terms = getSkillTerms(skill);
-    const isRequestedInJd = terms.some(term => matchesSkillTerm(term, job.sanitizedDescription));
+    // Find the highest-weight structural zone requesting this skill
+    let skillWeight = 0;
+    for (const zone of zoneOrder) {
+      if (terms.some(term => matchesSkillTerm(term, jdZones[zone]))) {
+        skillWeight = Math.max(skillWeight, STAIR_ZONE_WEIGHTS[zone]);
+      }
+    }
 
-    if (isRequestedInJd) {
+    if (skillWeight > 0) {
+      totalWeight += skillWeight;
       const isCandidatePossessed = terms.some(term => matchesSkillTerm(term, candidateCorpus));
       if (isCandidatePossessed) {
         matchedSkills.push(skill);
+        matchedWeight += skillWeight;
       } else {
         missingSkills.push(skill);
       }
     }
   }
 
-  // 3. Subscores Calculation (PRD v3.0 4-Pillar Model)
+  // 3. Subscores Calculation (PRD v3.0 4-Pillar Model with STAIR 2.0 weighted skill coverage)
   const totalSkillsFound = matchedSkills.length + missingSkills.length;
-  const skillCoverage = totalSkillsFound > 0 ? Math.round((matchedSkills.length / totalSkillsFound) * 100) : 0;
+  const skillCoverage = totalWeight > 0 ? Math.round((matchedWeight / totalWeight) * 100) : 0;
 
   const expDenominator = parsedRequiredYears && parsedRequiredYears > 0 ? parsedRequiredYears : 5;
   const experienceAlignment = Math.min(100, Math.round((profile.yearsOfExperience / expDenominator) * 100));
@@ -304,19 +343,22 @@ export function evaluateMatch(
   const confidence =
     totalSkillsFound >= 4 && confirmedCount >= 3 ? 'HIGH' : totalSkillsFound >= 2 ? 'MEDIUM' : 'LOW';
 
-  const gapRecommendations = missingSkills.slice(0, 3).map(skill => ({
-    skill,
-    action: `Review standard competency checklist and add verified experience for ${skill.toUpperCase()} to your evidence ledger.`,
-    freeResourceUrl: `https://www.google.com/search?q=free+learning+resources+for+${encodeURIComponent(skill)}`,
-    accreditedCourseName: `Practical ${skill.toUpperCase()} skills reference guide`,
-  }));
+  const gapRecommendations = missingSkills.slice(0, 3).map(skill => {
+    const resource = getCuratedResourceForSkill(skill, profile.targetCluster);
+    return {
+      skill,
+      action: `Review standard competency checklist and add verified experience for ${skill.toUpperCase()} to your evidence ledger.`,
+      freeResourceUrl: resource.url,
+      accreditedCourseName: resource.name,
+    };
+  });
 
   return {
     id: `eval-${job.id}-${Date.now()}`,
     profileId: profile.id,
     postingId: job.id,
-    algorithmVersion: 'friday-4pillar-v2.1-verified',
-    taxonomyVersion: 'onet-esco-2026.1',
+    algorithmVersion: 'friday-stair2-v3.0',
+    taxonomyVersion: 'onet-esco-2026.2',
     eligibility,
     fitEstimate,
     confidence,

@@ -177,7 +177,7 @@ export const HARD_GATE_RULES: HardGateRule[] = [
     regexPatterns: [
       /\b(?:must\s+be\s+a\s+)?u\.?s\.?\s+citizen(?:ship\s+required)?\b/i,
       /\bno\s+(?:visa\s+)?sponsorship\s+(?:available|provided)\b/i,
-      /\bmust\s+be\s+authorized\s+to\s+work\s+in\s+the\s+(?:united\s+states|u\.?s\.?|india|uk|canada)\b/i,
+      /\bmust\s+be\s+authorized\s+to\s+work\s+in\s+(?:the\s+)?(?:united\s+states|u\.?s\.?|india|uk|united\s+kingdom|canada)\b/i,
       /\bpermanent\s+resident|green\s+card\s+holder\s+only\b/i
     ]
   },
@@ -201,7 +201,7 @@ export const HARD_GATE_RULES: HardGateRule[] = [
     gateType: 'EXPERIENCE',
     canonicalLabel: 'Mandatory Minimum Experience Threshold',
     regexPatterns: [
-      /\bminimum\s+(?:of\s+)?(\d+)\+?\s+years(?:\s+of)?\s+(?:direct|relevant|clinical|professional)?\s+experience\b/i,
+      /\bminimum\s+(?:of\s+)?(\d+)\+?\s+years(?:\s+of)?(?:\s+(?:direct|relevant|clinical|professional))?\s+experience\b/i,
       /\bat\s+least\s+(\d+)\s+years(?:\s+of)?\s+experience\b/i
     ]
   }
