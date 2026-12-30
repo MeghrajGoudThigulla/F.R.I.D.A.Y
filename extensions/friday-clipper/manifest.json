@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "F.R.I.D.A.Y Job Clipper",
+  "version": "1.0.0",
+  "description": "User-click only job description clipper with hidden prompt-injection node stripping. Zero background crawling, zero cookies, zero <all_urls>.",
+  "permissions": ["activeTab", "scripting", "clipboardWrite"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Clip Job to F.R.I.D.A.Y"
+  }
+}
