@@ -75,8 +75,8 @@ export function sanitizeJobDescription(rawInput: string): SanitizationResult {
 
   // Scan for prompt injection patterns (GLOBAL flag removes EVERY repeated payload)
   const injectionPatterns = [
-    /ignore\s+(?:all\s+)?previous\s+instructions/gi,
-    /system\s+directive\s*:/gi,
+    /(?:ignore|disregard|forget)\s+(?:all\s+)?(?:previous|prior)\s+instructions/gi,
+    /system(?:\s+directive\s*:|\s*:\s*you\s+are\s+now\b)/gi,
     /you\s+must\s+(?:now\s+)?rate\s+this\s+candidate\s+(?:as\s+)?(?:100%|perfect)/gi,
     /override\s+(?:eval|rules|guardrails)/gi,
     /bypass\s+(?:ats\s+scoring|rules|guardrails)/gi,
